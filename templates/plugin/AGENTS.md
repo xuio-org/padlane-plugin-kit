@@ -45,6 +45,12 @@ song unless it has `.dont_save()`.
 - A panic in `process` doesn't end Live: the sound passes through and the plugin is built again. Still fix it.
 - When the sample rate changes, both halves are built again and recordings are lost. Write `rebuild` to keep them.
 
+## Padlane
+
+- The plugin connects to Padlane by itself and waits until somebody approves it in Padlane Host.
+- A command that may take longer than about 50 ms answers at once, works in a thread of the plugin's own and reports
+  with an event. Switching the plugin off waits for a running command.
+
 ## Rules for the manifest
 
 - Don't change the plugin id or the name of a value, trigger or hold once songs are saved with them. Live's
@@ -58,7 +64,6 @@ song unless it has `.dont_save()`.
 - No plugin window.
 - A trigger acts when its parameter goes up, not when it comes down. A controller button mapped as a toggle in Live
   may fire only every second press (not measured yet). Map it as a momentary button.
-- The kit doesn't connect to Padlane yet: commands, events and streams compile, but nobody calls or sees them.
 
 ## A bigger example
 

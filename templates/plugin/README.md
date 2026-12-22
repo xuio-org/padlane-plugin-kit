@@ -20,10 +20,12 @@ Change the name and the id in three places: `Cargo.toml` (name), `src/lib.rs` (`
 
 `AGENTS.md` explains how a plugin is built. It is written for coding assistants and good to read for people too.
 
+## Padlane
+
+The plugin connects to Padlane by itself and waits until somebody approves it in Padlane Host.
+
 ## What does not work yet
 
-- The kit doesn't connect to Padlane yet. In Live you have the knob and both buttons as parameters. The level
-  meter has nobody to show it to.
 - There is no plugin window. Live shows the parameters in the device.
 - The signature is only good for your own Mac. To give the plugin to others, sign it with an Apple Developer ID
   and have it notarized.

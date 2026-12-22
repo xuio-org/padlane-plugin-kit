@@ -59,6 +59,11 @@ fn start<P: Plugin>(shell: &Shell<P>, rate: f64, max: i32, offline: bool) {
 
 /// One block in place, both channels `v`. Answers left and right.
 fn block<P: Plugin>(shell: &Shell<P>, v: f32, frames: usize) -> [Vec<f32>; 2] {
+    block_at(shell, v, frames, None)
+}
+
+/// The same with what the host reports about its transport.
+fn block_at<P: Plugin>(shell: &Shell<P>, v: f32, frames: usize, mut context: Option<ProcessContext>) -> [Vec<f32>; 2] {
     let mut sound = [vec![v; frames], vec![v; frames]];
     let mut list = [sound[0].as_mut_ptr(), sound[1].as_mut_ptr()];
     unsafe {
@@ -69,6 +74,7 @@ fn block<P: Plugin>(shell: &Shell<P>, v: f32, frames: usize) -> [Vec<f32>; 2] {
         (d.numSamples, d.numInputs, d.numOutputs) = (frames as i32, 1, 1);
         let bus: *mut AudioBusBuffers = &mut bus;
         (d.inputs, d.outputs) = (bus, bus);
+        d.processContext = context.as_mut().map_or(std::ptr::null_mut(), |c| c);
         assert_eq!(shell.process(&mut d), kResultOk);
     }
     sound
@@ -237,7 +243,11 @@ fn a_hold_from_outside_and_its_events() {
 }
 
 /// The attributes of a track as Live sends them.
-struct TrackInfo;
+struct TrackInfo {
+    name: String,
+    index: i64,
+    colour: Option<i64>,
+}
 impl vst3::Class for TrackInfo {
     type Interfaces = (IAttributeList,);
 }
@@ -247,10 +257,12 @@ impl IAttributeListTrait for TrackInfo {
         kNotImplemented
     }
     unsafe fn getInt(&self, id: IAttrID, v: *mut int64) -> tresult {
-        if std::ffi::CStr::from_ptr(id) != std::ffi::CStr::from_ptr(ChannelContext::kChannelIndexKey) {
-            return kResultFalse;
-        }
-        *v = 3;
+        let is = |key| std::ffi::CStr::from_ptr(id) == std::ffi::CStr::from_ptr(key);
+        *v = match self.colour {
+            _ if is(ChannelContext::kChannelIndexKey) => self.index,
+            Some(colour) if is(ChannelContext::kChannelColorKey) => colour,
+            _ => return kResultFalse,
+        };
         kResultOk
     }
     unsafe fn setFloat(&self, _id: IAttrID, _v: f64) -> tresult {
@@ -266,7 +278,7 @@ impl IAttributeListTrait for TrackInfo {
         if std::ffi::CStr::from_ptr(id) != std::ffi::CStr::from_ptr(ChannelContext::kChannelNameKey) {
             return kResultFalse;
         }
-        let name: Vec<u16> = "Bass ü\0".encode_utf16().collect();
+        let name: Vec<u16> = self.name.encode_utf16().chain([0]).collect();
         assert!(bytes as usize >= name.len() * 2);
         std::ptr::copy_nonoverlapping(name.as_ptr(), to, name.len());
         kResultOk
@@ -283,7 +295,7 @@ impl IAttributeListTrait for TrackInfo {
 fn the_track_name_arrives() {
     use vst3::Steinberg::Vst::ChannelContext::IInfoListenerTrait;
     let shell = Shell::<Held>::new().unwrap();
-    let info = vst3::ComWrapper::new(TrackInfo);
+    let info = vst3::ComWrapper::new(TrackInfo { name: "Bass ü".into(), index: 3, colour: None });
     unsafe {
         assert_eq!(shell.setChannelContextInfos(info.as_com_ref().unwrap().as_ptr()), kResultOk);
         assert_eq!(shell.setChannelContextInfos(std::ptr::null_mut()), kInvalidArgument);
@@ -347,6 +359,9 @@ fn the_demo_plugin_does_what_the_contract_says() {
     assert_eq!((m.running, m.pos, m.per_sec, m.next), (true, 0.5, 2.0, None));
     let m = playhead(7.5, true);
     let next = m.next.unwrap();
-    assert_eq!((m.pos, m.fields[1], next.pos, next.fields[1]), (3.5, 1.0, 0.0, 2.0));
+    assert_eq!((m.pos, m.fields[0], next.pos, next.fields[0]), (3.5, 1.0, 0.0, 2.0));
     assert_eq!(next.at_ns - m.at_ns, 250_000_000);
 }
+
+#[cfg(feature = "padlane")]
+mod transcripts;
