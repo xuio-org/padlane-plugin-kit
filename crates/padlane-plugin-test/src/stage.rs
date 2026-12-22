@@ -6,11 +6,14 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Mutex;
 use std::time::{Duration, Instant as Clock};
 
+use padlane_link::transcript::FakeHost;
 use serde_json::{json, Value};
 
+use crate::endurance::{play, Shared};
 use crate::{err, system, Audio, Block, Edit, Host, Instance, Note, Random, Result, Script, Setup, Signal, Transport};
 
 /// Block sizes that are tested one by one.
@@ -20,7 +23,7 @@ const SIZES: [usize; 24] =
 const MARK: &str = "@plugin-test ";
 
 /// The parts: name for the command line, and what it proves.
-pub const PARTS: [(&str, &str); 9] = [
+pub const PARTS: [(&str, &str); 10] = [
     ("scan", "Scanning starts no thread and opens no connection"),
     ("reload", "Loads and unloads 50 times"),
     ("blocks-44100", "Block sizes 1 to 4096 at 44100 Hz"),
@@ -30,6 +33,7 @@ pub const PARTS: [(&str, &str); 9] = [
     ("signals", "Silence, noise, denormals, NaN and infinity as input"),
     ("parameters", "Random parameters while playing"),
     ("state", "Saves its state and loads it again"),
+    ("host", "Padlane Host appears and disappears while the plugin plays"),
 ];
 
 /// How to test.
@@ -239,6 +243,7 @@ pub fn child(name: &str, plugin: &Path, limit: f64, seed: u64, class: Option<&st
             "signals" => t.signals(),
             "parameters" => t.parameters(),
             "state" => t.state(),
+            "host" => t.host(),
             _ => Err(err(format!("There is no part \"{name}\"."))),
         },
     };
@@ -542,6 +547,143 @@ impl Test<'_> {
         say("fact", &format!("{} parameters, {} bytes of state", before.len(), state.component.len() + state.controller.len()));
         self.watch.finish()
     }
+
+    fn host(mut self) -> Result<()> {
+        // `run` has set the variable; nobody listens there yet.
+        let path = std::env::var_os("PADLANE_PLUGINS_SOCK").map(PathBuf::from).ok_or_else(|| err("PADLANE_PLUGINS_SOCK is not set."))?;
+        let (block, rate) = (128, 48000.0);
+        // A first round, since it may set up things that stay for good reasons.
+        let (library, mut plugin) = self.load()?;
+        plugin.activate(&setup(rate, block))?;
+        self.play(&mut plugin, &Audio::signal(Signal::Noise, rate, 4800), || block)?;
+        drop(plugin);
+        drop(library);
+        system::run_main_queue(Duration::from_millis(200));
+        let (threads, files) = (system::threads(), system::files().0);
+
+        let (library, mut plugin) = self.load()?;
+        plugin.activate(&setup(rate, block))?;
+        let shared = Shared::default();
+        let (played, visited) = std::thread::scope(|s| {
+            let audio = s.spawn(|| play(vec![plugin], (block, rate), &Script::default(), &shared));
+            let visited = visits(&path);
+            shared.stop.store(true, Relaxed);
+            (audio.join(), visited)
+        });
+        say("at", "unloading");
+        // The plugin leaves while the host is still there.
+        drop(played.map_err(|_| err("The audio thread broke down."))?);
+        drop(library);
+        let connected = match visited {
+            Ok(host) => host.is_some(),
+            Err(e) => {
+                say("problem", &e.0);
+                true
+            }
+        };
+        let (blocks, late, slowest) = (shared.blocks.load(Relaxed), shared.late.load(Relaxed), shared.slowest_ns.load(Relaxed) as f64 / 1e6);
+        say("fact", if connected { "Connects to Padlane Host" } else { "Never connects to Padlane Host" });
+        say("fact", &format!("{blocks} blocks in real time, the slowest with {slowest:.3} ms on the clock"));
+        // A busy Mac can hold up a block for some ms, but not for this long.
+        if slowest > 100.0 || (late > 3 && late * 20 > blocks) {
+            say("problem", &format!("{late} of {blocks} blocks took longer than they last, the slowest {slowest:.0} ms. Something in process() waits. Leave the connection to a thread of its own."));
+        }
+        let (broken, failed) = (shared.broken.load(Relaxed), shared.failed.load(Relaxed));
+        if broken > 0 {
+            say("problem", &format!("NaN or infinity in the output of {broken} blocks."));
+        }
+        if failed > 0 {
+            say("problem", &format!("process() answered with an error {failed} times."));
+        }
+        let (more, open) = (system::threads_settled(threads).saturating_sub(threads), system::files().0.saturating_sub(files));
+        if more > 0 {
+            say("problem", &format!("{} left behind after unloading.", count(more, "thread")));
+        }
+        if open > 0 {
+            say("problem", &format!("{} left open after unloading.", count(open, "file or connection")));
+        }
+        Ok(())
+    }
+}
+
+/// How long a plugin may take to find Padlane Host. It looks at least every 2 s.
+const FINDS: Duration = Duration::from_secs(3);
+
+/// Plays Padlane Host, which comes and goes. Runs the main queue in between, since plugins leave work there.
+/// Gives back the host of the last visit, still connected; `None` = the plugin never connected.
+fn visits(path: &Path) -> Result<Option<FakeHost>> {
+    let pause = || system::run_main_queue(Duration::from_millis(300));
+    let open = || FakeHost::at(path).map_err(|e| err(format!("The test socket can't be opened: {e}.")));
+    say("at", "playing without Padlane Host");
+    pause();
+    say("at", "Padlane Host appears");
+    let mut host = open()?;
+    let Some(who) = hello(&mut host)? else { return Ok(None) };
+    // Whoever waits for an answer in process() is stuck now.
+    say("at", "Padlane Host takes its time to answer");
+    pause();
+    welcome(&mut host, &who)?;
+    let state = ask(&mut host, json!({"op": "get_state", "id": 1, "instance": who}))?;
+    if let Some((name, v)) = state["values"].as_object().and_then(|o| o.iter().next()) {
+        ask(&mut host, json!({"op": "set", "id": 2, "instance": who, "values": {name: v}}))?;
+    }
+    say("at", "a line that is no JSON");
+    host.send_raw(b"{\"op\": garbage").map_err(lost)?;
+    ask(&mut host, json!({"op": "get_state", "id": 3, "instance": who}))?;
+
+    let back = |host: &mut FakeHost, after: &str| {
+        say("at", &format!("connecting again after {after}"));
+        let who = hello(host)?.ok_or_else(|| err(format!("After {after}, the plugin didn't connect again within {} s.", FINDS.as_secs())))?;
+        welcome(host, &who)?;
+        ask(host, json!({"op": "get_state", "id": 1, "instance": who}))
+    };
+    host.disconnect();
+    back(&mut host, "the connection broke")?;
+    drop(host);
+    say("at", "Padlane Host is gone");
+    pause();
+    let mut host = open()?;
+    back(&mut host, "Padlane Host was gone")?;
+    Ok(Some(host))
+}
+
+/// The next line that `wanted` accepts. The error says whether there was a connection.
+fn line(host: &mut FakeHost, wanted: impl Fn(&Value) -> bool) -> std::result::Result<Value, bool> {
+    let (start, step) = (Clock::now(), Duration::from_millis(5));
+    let mut connected = false;
+    while start.elapsed() < FINDS {
+        system::run_main_queue(step);
+        connected |= host.accept(step);
+        if let Some(msg) = host.next(step).filter(&wanted) {
+            return Ok(msg);
+        }
+    }
+    Err(connected)
+}
+
+/// The name of the instance that says hello; `None` if nobody connects.
+fn hello(host: &mut FakeHost) -> Result<Option<Value>> {
+    match line(host, |m| m["ev"] == "hello") {
+        Ok(msg) => Ok(Some(msg["instance"].clone())),
+        Err(false) => Ok(None),
+        Err(true) => Err(err(format!("The plugin connected, but said no hello within {} s.", FINDS.as_secs()))),
+    }
+}
+
+fn welcome(host: &mut FakeHost, who: &Value) -> Result<()> {
+    host.send(&json!({"op": "welcome", "instance": who, "host": "test", "status": "active", "why": null})).map_err(lost)
+}
+
+/// Sends a request and waits for its answer. An error is an answer too.
+fn ask(host: &mut FakeHost, request: Value) -> Result<Value> {
+    say("at", &format!("the request {}", request["op"]));
+    host.send(&request).map_err(lost)?;
+    line(host, |m| (m["ev"] == "ok" || m["ev"] == "error") && m["id"] == request["id"])
+        .map_err(|_| err(format!("The plugin didn't answer the request {} within {} s.", request["op"], FINDS.as_secs())))
+}
+
+fn lost(e: std::io::Error) -> crate::Error {
+    err(format!("The plugin closed the connection: {e}."))
 }
 
 /// "1 thread", "2 threads".

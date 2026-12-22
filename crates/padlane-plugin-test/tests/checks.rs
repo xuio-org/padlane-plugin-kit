@@ -6,7 +6,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::{broken, host, with, TOOL};
+use common::{broken, demo, host, with, TOOL};
 use padlane_plugin_test::stage::{self, Part, Stage, PARTS};
 use padlane_plugin_test::{endurance, Script};
 
@@ -105,6 +105,17 @@ fn a_state_that_does_not_come_back() {
 #[test]
 fn a_state_that_has_to_be_saved_again_at_once() {
     noted("AsksToSave", "state", "something to save");
+}
+
+#[test]
+fn a_host_that_comes_and_goes() {
+    caught("AsksHost", "host", "Something in process() waits");
+    caught("LeaksThreads", "host", "1 thread left behind");
+    let never = part("Good", "host", |_| ());
+    assert!(never.passed() && never.facts[0].starts_with("Never connects"), "{never:?}");
+    let how = Stage { parts: vec!["host".into()], strict: true, ..Stage::new(TOOL) };
+    let demo = stage::run(demo(), &how).unwrap().remove(0);
+    assert!(demo.passed() && demo.facts[0].starts_with("Connects") && demo.seconds < 8.0, "{demo:?}");
 }
 
 #[test]

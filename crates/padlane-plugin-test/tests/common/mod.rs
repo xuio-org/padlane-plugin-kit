@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::OnceLock;
 
 use padlane_plugin_test::{Host, Render};
@@ -37,4 +38,13 @@ pub fn host() -> Host {
 /// The usual render, with this class.
 pub fn with(class: &str) -> Render {
     Render { class: Some(class.into()), ..Render::default() }
+}
+
+/// The library of the demo plugin, without a bundle.
+pub fn demo() -> PathBuf {
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).parent().unwrap();
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/demo/Cargo.toml");
+    let done = Command::new(env!("CARGO")).args(["build", "--offline", "--manifest-path"]).arg(manifest).arg("--target-dir").arg(target).output().unwrap();
+    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+    target.join("debug/libdemo.dylib")
 }

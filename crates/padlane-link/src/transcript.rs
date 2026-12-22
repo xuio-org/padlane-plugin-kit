@@ -48,7 +48,12 @@ impl FakeHost {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         // Short: the path of a socket has at most 103 bytes.
         let name = format!("pl-{}-{}.sock", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed));
-        let path = std::env::temp_dir().join(name);
+        Self::at(std::env::temp_dir().join(name))
+    }
+
+    /// At this place. So a plugin can look for its host there before it exists. A file that is there is replaced.
+    pub fn at(path: impl Into<PathBuf>) -> std::io::Result<Self> {
+        let path = path.into();
         let _ = std::fs::remove_file(&path);
         let listener = UnixListener::bind(&path)?;
         listener.set_nonblocking(true)?;

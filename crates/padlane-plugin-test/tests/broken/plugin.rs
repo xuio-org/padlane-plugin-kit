@@ -5,6 +5,8 @@
 #![allow(non_snake_case, clippy::missing_safety_doc)]
 
 use std::ffi::{c_char, c_void};
+use std::io::{Read, Write};
+use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicPtr, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -14,10 +16,10 @@ use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
 use vst3::{uid, Class, ComRef, ComWrapper};
 
-const CLASSES: [&str; 25] = [
+const CLASSES: [&str; 26] = [
     "Good", "Late", "ScanThread", "ScanSocket", "LeaksThreads", "LeaksFiles", "Crashes", "Panics", "Hangs", "NaNStays", "NaNPasses",
     "NaNParameter", "Slow", "Waits", "Unwritten", "Overrun", "Forgets", "ForgetsAll", "WrongState", "LeaksMemory", "Refuses", "Delayed", "Halves",
-    "LeavesSlowly", "AsksToSave",
+    "LeavesSlowly", "AsksToSave", "AsksHost",
 ];
 const PARAMS: [(&str, f64); 4] = [("Gain", 1.0), ("Click", 0.0), ("Metronome", 0.0), ("Track", 0.0)];
 
@@ -37,6 +39,7 @@ struct Toy<const KIND: u8> {
     track: Mutex<Vec<u16>>,
     /// Set when the controller half said hello.
     greeted: AtomicU32,
+    line: Mutex<Option<UnixStream>>,
 }
 
 impl Class for Toy<0> {
@@ -60,6 +63,7 @@ impl<const KIND: u8> Toy<KIND> {
             handler: Default::default(),
             track: Default::default(),
             greeted: Default::default(),
+            line: Default::default(),
         }
     }
     fn get(&self, i: usize) -> f64 {
@@ -67,6 +71,18 @@ impl<const KIND: u8> Toy<KIND> {
     }
     fn is(&self, fault: &str) -> bool {
         self.fault == fault
+    }
+    /// Connects if there is no connection, says hello and waits for the answer.
+    fn ask_host(&self) {
+        let mut line = self.line.lock().unwrap();
+        if line.is_none() {
+            let path = std::env::var_os("PADLANE_PLUGINS_SOCK").unwrap_or_default();
+            if let Ok(mut s) = UnixStream::connect(path) {
+                let _ = s.write_all(b"{\"ev\":\"hello\",\"instance\":\"a\"}\n");
+                let _ = s.read(&mut [0; 1000]);
+                *line = Some(s);
+            }
+        }
     }
 }
 
@@ -84,7 +100,7 @@ impl<const KIND: u8> IPluginBaseTrait for Toy<KIND> {
             "ScanThread" => drop(std::thread::spawn(|| std::thread::sleep(Duration::from_secs(1)))),
             "ScanSocket" => {
                 let path = std::env::var_os("PADLANE_PLUGINS_SOCK").unwrap_or_default();
-                drop(std::os::unix::net::UnixStream::connect(path));
+                drop(UnixStream::connect(path));
             }
             "LeaksFiles" => std::mem::forget(std::fs::File::open("/dev/null")),
             "LeaksThreads" => {
@@ -207,6 +223,7 @@ impl<const KIND: u8> IAudioProcessorTrait for Toy<KIND> {
             "Waits" => std::thread::sleep(Duration::from_millis(3)),
             "Unwritten" if n % 2 == 1 => return kResultOk,
             "LeaksMemory" => std::mem::forget(std::hint::black_box(vec![1u8; 65536])),
+            "AsksHost" => self.ask_host(),
             "Refuses" if n == 1 => return kInternalError,
             _ => {}
         }

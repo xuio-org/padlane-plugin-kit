@@ -4,21 +4,12 @@ mod common;
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixListener;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use common::TOOL;
+use common::{demo, TOOL};
 use serde_json::{json, Value};
-
-/// The library of the demo plugin, without a bundle.
-fn demo() -> PathBuf {
-    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).parent().unwrap();
-    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/demo/Cargo.toml");
-    let done = Command::new(env!("CARGO")).args(["build", "--offline", "--manifest-path"]).arg(manifest).arg("--target-dir").arg(target).output().unwrap();
-    assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
-    target.join("debug/libdemo.dylib")
-}
 
 #[test]
 fn it_keeps_two_instances_running_until_it_is_told_to_stop() {

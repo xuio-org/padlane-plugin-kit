@@ -78,13 +78,13 @@ pub struct Endured {
 #[derive(Default)]
 pub(crate) struct Shared {
     pub(crate) stop: AtomicBool,
-    blocks: AtomicU64,
-    busy_ns: AtomicU64,
-    slowest_ns: AtomicU64,
-    late: AtomicU64,
-    woken_late: AtomicU64,
-    broken: AtomicU64,
-    failed: AtomicU64,
+    pub(crate) blocks: AtomicU64,
+    pub(crate) busy_ns: AtomicU64,
+    pub(crate) slowest_ns: AtomicU64,
+    pub(crate) late: AtomicU64,
+    pub(crate) woken_late: AtomicU64,
+    pub(crate) broken: AtomicU64,
+    pub(crate) failed: AtomicU64,
 }
 
 /// Runs the instances in real time. `each` gets a regular measurement, about 20 per run and at most one per minute.
