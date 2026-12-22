@@ -163,6 +163,7 @@ dependencies = [
 name = "padlane-model"
 version = "0.1.0"
 dependencies = [
+ "assert_no_alloc",
  "base64",
  "serde_json",
  "sha2",
