@@ -1,0 +1,16 @@
+{"dir":"#","note":"two instances on one connection: each has its own state, a change reaches only the addressed one","sides":["plugin","host"]}
+{"dir":"!","side":"plugin","do":"spawn","as":"$uuid1","track":"Drums"}
+{"dir":"!","side":"host","do":"approved","kind":"org.example.demo"}
+{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid1","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1"],"label":null,"track":{"name":"Drums","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":">","msg":{"op":"manifest","id":1,"instance":"$uuid1"},"auto":true}
+{"dir":"<","msg":{"ev":"ok","id":1,"instance":"$uuid1","manifest":"$manifest"}}
+{"dir":">","msg":{"op":"welcome","instance":"$uuid1","host":"$str","status":"active","why":null},"auto":true}
+{"dir":"!","side":"plugin","do":"spawn","as":"$uuid2","track":"Perc"}
+{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid2","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1"],"label":null,"track":{"name":"Perc","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":">","msg":{"op":"welcome","instance":"$uuid2","host":"$str","status":"active","why":null},"auto":true}
+{"dir":">","msg":{"op":"set","id":2,"instance":"$uuid2","values":{"slot":5}}}
+{"dir":"<","msg":{"ev":"ok","id":2,"instance":"$uuid2","rev":"$rev","values":{"slot":5},"text":{"slot":"5"}}}
+{"dir":">","msg":{"op":"get_state","id":3,"instance":"$uuid1"}}
+{"dir":"<","msg":{"ev":"ok","id":3,"instance":"$uuid1","rev":"$rev","values":{"slot":0}}}
+{"dir":">","msg":{"op":"get_state","id":4,"instance":"$uuid2"}}
+{"dir":"<","msg":{"ev":"ok","id":4,"instance":"$uuid2","rev":"$rev","values":{"slot":5}}}

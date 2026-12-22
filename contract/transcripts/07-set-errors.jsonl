@@ -1,0 +1,28 @@
+{"dir":"#","note":"a set with one bad value changes nothing. The Host refuses these itself; this case tests that the SDK does so too","sides":["plugin"]}
+{"dir":"!","side":"plugin","do":"spawn","as":"$uuid1","track":"Drums"}
+{"dir":"!","side":"host","do":"approved","kind":"org.example.demo"}
+{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid1","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1"],"label":null,"track":{"name":"Drums","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":">","msg":{"op":"manifest","id":1,"instance":"$uuid1"},"auto":true}
+{"dir":"<","msg":{"ev":"ok","id":1,"instance":"$uuid1","manifest":"$manifest"}}
+{"dir":">","msg":{"op":"welcome","instance":"$uuid1","host":"$str","status":"active","why":null},"auto":true}
+{"dir":">","msg":{"op":"subscribe","id":2,"instance":"$uuid1","maxHz":30}}
+{"dir":"<","msg":{"ev":"ok","id":2,"instance":"$uuid1","rev":"$rev","values":{"engage":false,"depth":0.5,"swing":50,"rate":"1/8","slot":0,"name":"","tint":"#3366FF","pattern":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],"rolls":0,"frozen":false,"loop":null,"fill":false},"text":{"depth":"50 %","swing":"50 %","slot":"0","rolls":"0"}}}
+{"dir":">","msg":{"op":"set","id":3,"instance":"$uuid1","values":{"depth":0.9,"rate":"1/64"}}}
+{"dir":"<","msg":{"ev":"error","id":3,"instance":"$uuid1","code":"range","msg":"$str"}}
+{"dir":">","msg":{"op":"set","id":4,"instance":"$uuid1","values":{"depth":"loud"}}}
+{"dir":"<","msg":{"ev":"error","id":4,"instance":"$uuid1","code":"bad_args","msg":"$str"}}
+{"dir":">","msg":{"op":"set","id":5,"instance":"$uuid1","values":{"rolls":5}}}
+{"dir":"<","msg":{"ev":"error","id":5,"instance":"$uuid1","code":"read_only","msg":"$str"}}
+{"dir":">","msg":{"op":"set","id":6,"instance":"$uuid1","values":{"nope":1}}}
+{"dir":"<","msg":{"ev":"error","id":6,"instance":"$uuid1","code":"unknown_name","msg":"$str"}}
+{"dir":">","msg":{"op":"set","id":7,"instance":"$uuid1","values":{"name":"longer than sixteen characters"}}}
+{"dir":"<","msg":{"ev":"error","id":7,"instance":"$uuid1","code":"range","msg":"$str"}}
+{"dir":">","msg":{"op":"set","id":8,"instance":"$uuid1","values":{"fill":true}}}
+{"dir":"<","msg":{"ev":"error","id":8,"instance":"$uuid1","code":"read_only","msg":"$str"}}
+{"dir":">","msg":{"op":"dance","id":9,"instance":"$uuid1"}}
+{"dir":"<","msg":{"ev":"error","id":9,"instance":"$uuid1","code":"unknown_op","msg":"$str"}}
+{"dir":">","msg":{"op":"get_state","id":10,"instance":"00000000-0000-4000-8000-000000000000"}}
+{"dir":"<","msg":{"ev":"error","id":10,"instance":"00000000-0000-4000-8000-000000000000","code":"unknown_instance","msg":"$str"}}
+{"dir":"!","side":"both","do":"quiet","ms":200}
+{"dir":">","msg":{"op":"get_state","id":11,"instance":"$uuid1"}}
+{"dir":"<","msg":{"ev":"ok","id":11,"instance":"$uuid1","rev":"$rev","values":{"engage":false,"depth":0.5,"swing":50,"rate":"1/8","slot":0,"name":"","tint":"#3366FF","pattern":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],"rolls":0,"frozen":false,"loop":null,"fill":false}}}

@@ -1,0 +1,26 @@
+{"dir":"#","note":"two instances, the page picks one: only that one is subscribed; picking the other releases the hold on the first","sides":["host"]}
+{"dir":"!","side":"host","do":"approved","kind":"org.example.demo"}
+{"dir":"!","side":"host","do":"show","plugins":{"demo":{"kind":"org.example.demo","pick":["drums","perc"]}}}
+{"dir":"!","side":"host","do":"watch","source":"vst:demo"}
+{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid1","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1"],"label":"drums","track":{"name":"Drums","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":">","msg":{"op":"manifest","id":1,"instance":"$uuid1"},"auto":true}
+{"dir":"<","msg":{"ev":"ok","id":1,"instance":"$uuid1","manifest":"$manifest"}}
+{"dir":">","msg":{"op":"welcome","instance":"$uuid1","host":"$str","status":"active","why":null},"auto":true}
+{"dir":">","msg":{"op":"subscribe","id":2,"instance":"$uuid1","maxHz":30},"auto":true}
+{"dir":"<","msg":{"ev":"ok","id":2,"instance":"$uuid1","rev":"$rev","values":{"engage":false,"depth":0.5,"swing":50,"rate":"1/8","slot":0,"name":"","tint":"#3366FF","pattern":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],"rolls":0,"frozen":false,"loop":null,"fill":false},"text":{"depth":"50 %","swing":"50 %","slot":"0","rolls":"0"}}}
+{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid2","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1"],"label":"perc","track":{"name":"Perc","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":">","msg":{"op":"welcome","instance":"$uuid2","host":"$str","status":"active","why":null},"auto":true}
+{"dir":"!","side":"both","do":"quiet","ms":200}
+{"dir":"!","side":"host","do":"source","source":"vst:demo/pick","path":"picked","v":"drums"}
+{"dir":"!","side":"host","do":"press","plugin":"demo","name":"fill","by":"tablet-1:touch-1"}
+{"dir":">","msg":{"op":"hold","id":3,"instance":"$uuid1","name":"fill","on":true,"by":"tablet-1:touch-1"},"auto":true}
+{"dir":"<","msg":{"ev":"ok","id":3,"instance":"$uuid1","rev":"$rev"}}
+{"dir":"<","msg":{"ev":"delta","instance":"$uuid1","base":"$last","rev":"$rev","set":{"fill":true}}}
+{"dir":"!","side":"host","do":"pick","plugin":"demo","label":"perc"}
+{"dir":">","auto":true,"any_order":[{"op":"hold","id":4,"instance":"$uuid1","name":"fill","on":false,"by":"tablet-1:touch-1"},{"op":"unsubscribe","id":5,"instance":"$uuid1"},{"op":"subscribe","id":6,"instance":"$uuid2","maxHz":30}]}
+{"dir":"<","msg":{"ev":"ok","id":4,"instance":"$uuid1","rev":"$rev"}}
+{"dir":"<","msg":{"ev":"ok","id":5,"instance":"$uuid1"}}
+{"dir":"<","msg":{"ev":"ok","id":6,"instance":"$uuid2","rev":"$rev","values":{"engage":false,"depth":0.9,"swing":50,"rate":"1/8","slot":0,"name":"","tint":"#3366FF","pattern":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],"rolls":0,"frozen":false,"loop":null,"fill":false},"text":{"depth":"90 %","swing":"50 %","slot":"0","rolls":"0"}}}
+{"dir":"!","side":"host","do":"source","source":"vst:demo","path":"depth","v":0.9}
+{"dir":"!","side":"host","do":"source","source":"vst:demo/pick","path":"picked","v":"perc"}
+{"dir":"!","side":"host","do":"source","source":"vst:demo","path":"fill","v":false}

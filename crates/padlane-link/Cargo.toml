@@ -1,0 +1,12 @@
+[package]
+name = "padlane-link"
+description = "Connection from a plugin to Padlane Host."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+padlane-model.workspace = true
+serde_json.workspace = true
+libc.workspace = true

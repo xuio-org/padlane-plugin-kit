@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lines on plugins.sock (proto 0)",
+  "description": "`host` = lines from Padlane Host (key: op), `plugin` = lines from the plugin (key: ev). More fields are allowed and ignored.",
+  "oneOf": [{ "$ref": "#/$defs/host" }, { "$ref": "#/$defs/plugin" }],
+  "$defs": {
+    "id": { "type": "integer", "minimum": 1 },
+    "rev": { "type": "integer", "minimum": 0 },
+    "uuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "name": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]{0,47}$" },
+    "by": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "values": { "type": "object", "propertyNames": { "$ref": "#/$defs/name" } },
+    "texts": { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "type": "string" } },
+    "label": { "type": ["string", "null"], "maxLength": 64 },
+    "track": {
+      "type": ["object", "null"],
+      "properties": { "name": { "type": ["string", "null"] }, "index": { "type": ["integer", "null"] }, "colour": { "type": ["integer", "null"] } }
+    },
+    "anchor": {
+      "type": "object",
+      "required": ["pos", "perSec", "atNs", "running"],
+      "properties": {
+        "pos": { "type": "number" }, "perSec": { "type": "number" }, "atNs": { "type": "integer" }, "running": { "type": "boolean" },
+        "length": { "type": "number", "exclusiveMinimum": 0 }, "fields": { "$ref": "#/$defs/values" },
+        "next": { "type": "object", "required": ["atNs", "pos"], "properties": { "atNs": { "type": "integer" }, "pos": { "type": "number" }, "fields": { "$ref": "#/$defs/values" } } }
+      }
+    },
+    "host": {
+      "type": "object",
+      "required": ["op", "instance"],
+      "properties": { "instance": { "$ref": "#/$defs/uuid" } },
+      "oneOf": [
+        { "required": ["host", "status"], "properties": { "op": { "const": "welcome" }, "host": { "type": "string" }, "status": { "enum": ["active", "waiting", "refused"] }, "why": { "type": ["string", "null"] } } },
+        { "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "enum": ["manifest", "get_state", "unsubscribe"] } } },
+        { "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "const": "subscribe" }, "maxHz": { "type": "number", "minimum": 1, "maximum": 60 } } },
+        { "required": ["id", "values"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "const": "set" }, "values": { "$ref": "#/$defs/values" }, "gesture": { "enum": ["begin", "change", "end"] } } },
+        { "required": ["id", "name"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "enum": ["trigger", "unstream"] }, "name": { "$ref": "#/$defs/name" } } },
+        { "required": ["id", "name", "on", "by"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "const": "hold" }, "name": { "$ref": "#/$defs/name" }, "on": { "type": "boolean" }, "by": { "$ref": "#/$defs/by" } } },
+        { "required": ["id", "command"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "const": "call" }, "command": { "$ref": "#/$defs/name" }, "args": { "$ref": "#/$defs/values" } } },
+        { "required": ["id", "name", "hz"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "const": "stream" }, "name": { "$ref": "#/$defs/name" }, "hz": { "type": "number", "minimum": 1, "maximum": 60 } } },
+        { "required": ["id", "label"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "const": "set_label" }, "label": { "$ref": "#/$defs/label" } } }
+      ]
+    },
+    "plugin": {
+      "type": "object",
+      "required": ["ev"],
+      "properties": { "instance": { "$ref": "#/$defs/uuid" } },
+      "oneOf": [
+        {
+          "required": ["instance", "proto", "kind", "name", "version", "sha", "duplicate", "caps", "sampleRate", "maxBlock", "offline"],
+          "properties": {
+            "ev": { "const": "hello" }, "proto": { "type": "integer" }, "kind": { "type": "string" }, "name": { "type": "string" }, "version": { "type": "string" },
+            "sha": { "type": "string", "pattern": "^[0-9a-f]{64}$" }, "duplicate": { "type": "boolean" }, "caps": { "type": "array", "items": { "type": "string" } },
+            "label": { "$ref": "#/$defs/label" }, "track": { "$ref": "#/$defs/track" }, "sampleRate": { "type": "number" }, "maxBlock": { "type": "integer" }, "offline": { "type": "boolean" }
+          }
+        },
+        {
+          "required": ["id", "instance"],
+          "properties": {
+            "ev": { "const": "ok" }, "id": { "$ref": "#/$defs/id" }, "rev": { "$ref": "#/$defs/rev" }, "values": { "$ref": "#/$defs/values" }, "text": { "$ref": "#/$defs/texts" },
+            "data": { "$ref": "#/$defs/values" }, "hz": { "type": "number" }, "manifest": { "type": "object" }
+          }
+        },
+        { "required": ["code", "msg"], "properties": { "ev": { "const": "error" }, "id": { "$ref": "#/$defs/id" }, "code": { "type": "string", "pattern": "^[a-z][a-zA-Z0-9_]*$" }, "msg": { "type": "string" } } },
+        { "required": ["instance", "base", "rev", "set"], "properties": { "ev": { "const": "delta" }, "base": { "$ref": "#/$defs/rev" }, "rev": { "$ref": "#/$defs/rev" }, "set": { "$ref": "#/$defs/values" }, "text": { "$ref": "#/$defs/texts" } } },
+        { "required": ["instance", "name", "data"], "properties": { "ev": { "const": "event" }, "name": { "$ref": "#/$defs/name" }, "data": { "$ref": "#/$defs/values" } } },
+        { "required": ["instance", "name", "v"], "properties": { "ev": { "const": "stream" }, "name": { "$ref": "#/$defs/name" }, "v": true } },
+        { "required": ["instance"], "properties": { "ev": { "const": "info" }, "label": { "$ref": "#/$defs/label" }, "sampleRate": { "type": "number" }, "maxBlock": { "type": "integer" }, "offline": { "type": "boolean" } } },
+        { "required": ["instance", "track"], "properties": { "ev": { "const": "track" }, "track": { "$ref": "#/$defs/track" } } },
+        { "required": ["instance"], "properties": { "ev": { "const": "bye" } } },
+        { "required": ["level", "msg"], "properties": { "ev": { "const": "log" }, "level": { "enum": ["info", "warn", "error"] }, "msg": { "type": "string" }, "code": { "type": "string" } } }
+      ]
+    }
+  }
+}

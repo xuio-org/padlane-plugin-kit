@@ -1,0 +1,18 @@
+{"dir":"#","note":"a delta whose base the Host doesn't have: it fetches the whole state and ignores deltas until the answer","sides":["host"]}
+{"dir":"!","side":"plugin","do":"spawn","as":"$uuid1","track":"Drums"}
+{"dir":"!","side":"host","do":"approved","kind":"org.example.demo"}
+{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid1","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1"],"label":null,"track":{"name":"Drums","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":">","msg":{"op":"manifest","id":1,"instance":"$uuid1"},"auto":true}
+{"dir":"<","msg":{"ev":"ok","id":1,"instance":"$uuid1","manifest":"$manifest"}}
+{"dir":">","msg":{"op":"welcome","instance":"$uuid1","host":"$str","status":"active","why":null},"auto":true}
+{"dir":"!","side":"host","do":"show","plugins":{"demo":{"kind":"org.example.demo","track":"Drums"}}}
+{"dir":"!","side":"host","do":"watch","source":"vst:demo"}
+{"dir":">","msg":{"op":"subscribe","id":2,"instance":"$uuid1","maxHz":30},"auto":true}
+{"dir":"<","msg":{"ev":"ok","id":2,"instance":"$uuid1","rev":"$rev","values":{"engage":false,"depth":0.5,"swing":50,"rate":"1/8","slot":0,"name":"","tint":"#3366FF","pattern":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],"rolls":0,"frozen":false,"loop":null,"fill":false},"text":{"depth":"50 %","swing":"50 %","slot":"0","rolls":"0"}}}
+{"dir":"<","msg":{"ev":"delta","instance":"$uuid1","base":900,"rev":901,"set":{"depth":0.1},"text":{"depth":"10 %"}}}
+{"dir":">","msg":{"op":"get_state","id":3,"instance":"$uuid1"},"auto":true}
+{"dir":"<","msg":{"ev":"delta","instance":"$uuid1","base":901,"rev":902,"set":{"depth":0.2},"text":{"depth":"20 %"}}}
+{"dir":"<","msg":{"ev":"ok","id":3,"instance":"$uuid1","rev":903,"values":{"engage":false,"depth":0.3,"swing":50,"rate":"1/8","slot":0,"name":"","tint":"#3366FF","pattern":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],"rolls":0,"frozen":false,"loop":null,"fill":false},"text":{"depth":"30 %","swing":"50 %","slot":"0","rolls":"0"}}}
+{"dir":"!","side":"host","do":"source","source":"vst:demo","path":"depth","v":0.3}
+{"dir":"<","msg":{"ev":"delta","instance":"$uuid1","base":903,"rev":904,"set":{"depth":0.4},"text":{"depth":"40 %"}}}
+{"dir":"!","side":"host","do":"source","source":"vst:demo","path":"depth","v":0.4}

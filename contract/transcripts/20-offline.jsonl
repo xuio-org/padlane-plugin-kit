@@ -1,0 +1,32 @@
+{"dir":"#","note":"while Live renders: changes from Padlane are refused, a hold is released, reading and automation go on","sides":["plugin","host"]}
+{"dir":"!","side":"plugin","do":"spawn","as":"$uuid1","track":"Drums"}
+{"dir":"!","side":"host","do":"approved","kind":"org.example.demo"}
+{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid1","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1"],"label":null,"track":{"name":"Drums","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":">","msg":{"op":"manifest","id":1,"instance":"$uuid1"},"auto":true}
+{"dir":"<","msg":{"ev":"ok","id":1,"instance":"$uuid1","manifest":"$manifest"}}
+{"dir":">","msg":{"op":"welcome","instance":"$uuid1","host":"$str","status":"active","why":null},"auto":true}
+{"dir":">","msg":{"op":"subscribe","id":2,"instance":"$uuid1","maxHz":30}}
+{"dir":"<","msg":{"ev":"ok","id":2,"instance":"$uuid1","rev":"$rev","values":{"engage":false,"depth":0.5,"swing":50,"rate":"1/8","slot":0,"name":"","tint":"#3366FF","pattern":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],"rolls":0,"frozen":false,"loop":null,"fill":false},"text":{"depth":"50 %","swing":"50 %","slot":"0","rolls":"0"}}}
+{"dir":">","msg":{"op":"hold","id":3,"instance":"$uuid1","name":"fill","on":true,"by":"tablet-1:touch-1"}}
+{"dir":"<","msg":{"ev":"ok","id":3,"instance":"$uuid1","rev":"$rev"}}
+{"dir":"<","msg":{"ev":"delta","instance":"$uuid1","base":"$last","rev":"$rev","set":{"fill":true}}}
+{"dir":"!","side":"plugin","do":"offline","as":"$uuid1","on":true}
+{"dir":"<","any_order":[{"ev":"info","instance":"$uuid1","offline":true},{"ev":"delta","instance":"$uuid1","base":"$last","rev":"$rev","set":{"fill":false}}]}
+{"dir":">","msg":{"op":"set","id":4,"instance":"$uuid1","values":{"depth":0.1}}}
+{"dir":"<","msg":{"ev":"error","id":4,"instance":"$uuid1","code":"offline","msg":"$str"}}
+{"dir":">","msg":{"op":"trigger","id":5,"instance":"$uuid1","name":"roll"}}
+{"dir":"<","msg":{"ev":"error","id":5,"instance":"$uuid1","code":"offline","msg":"$str"}}
+{"dir":">","msg":{"op":"hold","id":6,"instance":"$uuid1","name":"fill","on":true,"by":"tablet-1:touch-1"}}
+{"dir":"<","msg":{"ev":"error","id":6,"instance":"$uuid1","code":"offline","msg":"$str"}}
+{"dir":">","msg":{"op":"call","id":7,"instance":"$uuid1","command":"paint","args":{"steps":[1],"slice":1}}}
+{"dir":"<","msg":{"ev":"error","id":7,"instance":"$uuid1","code":"offline","msg":"$str"}}
+{"dir":">","msg":{"op":"call","id":8,"instance":"$uuid1","command":"peek","args":{}}}
+{"dir":"<","msg":{"ev":"ok","id":8,"instance":"$uuid1","rev":"$rev","data":{"rolls":0}}}
+{"dir":">","msg":{"op":"hold","id":9,"instance":"$uuid1","name":"fill","on":false,"by":"tablet-1:touch-1"}}
+{"dir":"<","msg":{"ev":"ok","id":9,"instance":"$uuid1","rev":"$rev"}}
+{"dir":"!","side":"plugin","do":"param","as":"$uuid1","name":"depth","v":0.9}
+{"dir":"<","msg":{"ev":"delta","instance":"$uuid1","base":"$last","rev":"$rev","set":{"depth":0.9},"text":{"depth":"90 %"}}}
+{"dir":"!","side":"plugin","do":"offline","as":"$uuid1","on":false}
+{"dir":"<","msg":{"ev":"info","instance":"$uuid1","offline":false}}
+{"dir":">","msg":{"op":"set","id":10,"instance":"$uuid1","values":{"depth":0.2}}}
+{"dir":"<","msg":{"ev":"ok","id":10,"instance":"$uuid1","rev":"$rev","values":{"depth":0.2}}}

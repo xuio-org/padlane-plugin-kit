@@ -1,0 +1,18 @@
+{"dir":"#","note":"the Host refuses these before anything reaches the plugin","sides":["host"]}
+{"dir":"!","side":"plugin","do":"spawn","as":"$uuid1","track":"Drums"}
+{"dir":"!","side":"host","do":"approved","kind":"org.example.demo"}
+{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid1","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1"],"label":null,"track":{"name":"Drums","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":">","msg":{"op":"manifest","id":1,"instance":"$uuid1"},"auto":true}
+{"dir":"<","msg":{"ev":"ok","id":1,"instance":"$uuid1","manifest":"$manifest"}}
+{"dir":">","msg":{"op":"welcome","instance":"$uuid1","host":"$str","status":"active","why":null},"auto":true}
+{"dir":"!","side":"host","do":"call","id":90,"command":"paint","args":{"steps":[99],"slice":1}}
+{"dir":"!","side":"host","do":"result","id":90,"code":"range"}
+{"dir":"!","side":"host","do":"call","id":91,"command":"paint","args":{"slice":1}}
+{"dir":"!","side":"host","do":"result","id":91,"code":"bad_args"}
+{"dir":"!","side":"host","do":"call","id":92,"command":"nope","args":{}}
+{"dir":"!","side":"host","do":"result","id":92,"code":"unknown_name"}
+{"dir":"!","side":"host","do":"set","id":93,"values":{"rate":"1/64"}}
+{"dir":"!","side":"host","do":"result","id":93,"code":"range"}
+{"dir":"!","side":"host","do":"set","id":94,"values":{"rolls":1}}
+{"dir":"!","side":"host","do":"result","id":94,"code":"read_only"}
+{"dir":"!","side":"both","do":"quiet","ms":200}

@@ -1,0 +1,5 @@
+{"dir":"#","note":"a protocol the Host doesn't know: refused with a reason, the manifest is not asked for, nothing else is sent","sides":["host"]}
+{"dir":"!","side":"host","do":"approved","kind":"org.example.demo"}
+{"dir":"<","msg":{"ev":"hello","proto":99,"kind":"org.example.demo","name":"Link Demo","version":"9.0.0","sha":"$sha","instance":"$uuid1","duplicate":false,"caps":[],"label":null,"track":null,"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":">","msg":{"op":"welcome","instance":"$uuid1","host":"$str","status":"refused","why":"$str"},"auto":true}
+{"dir":"!","side":"both","do":"quiet","ms":200}

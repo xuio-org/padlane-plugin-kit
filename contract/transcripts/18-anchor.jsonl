@@ -1,0 +1,15 @@
+{"dir":"#","note":"the playhead: standing still, then running at 120 BPM (2 beats per second) with its fields; the last beat of the loop announces the next pass","sides":["plugin","host"]}
+{"dir":"!","side":"plugin","do":"spawn","as":"$uuid1","track":"Drums"}
+{"dir":"!","side":"host","do":"approved","kind":"org.example.demo"}
+{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid1","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1"],"label":null,"track":{"name":"Drums","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":">","msg":{"op":"manifest","id":1,"instance":"$uuid1"},"auto":true}
+{"dir":"<","msg":{"ev":"ok","id":1,"instance":"$uuid1","manifest":"$manifest"}}
+{"dir":">","msg":{"op":"welcome","instance":"$uuid1","host":"$str","status":"active","why":null},"auto":true}
+{"dir":"!","side":"plugin","do":"transport","as":"$uuid1","playing":false,"bpm":120,"beats":0}
+{"dir":">","msg":{"op":"stream","id":2,"instance":"$uuid1","name":"playhead","hz":30}}
+{"dir":"<","msg":{"ev":"ok","id":2,"instance":"$uuid1","hz":30}}
+{"dir":"<","msg":{"ev":"stream","instance":"$uuid1","name":"playhead","v":{"pos":"$num","perSec":"$num","atNs":"$now","running":false,"length":4,"fields":{"slot":0,"pass":0}}}}
+{"dir":"!","side":"plugin","do":"transport","as":"$uuid1","playing":true,"bpm":120,"beats":0}
+{"dir":"<","msg":{"ev":"stream","instance":"$uuid1","name":"playhead","v":{"pos":"$num","perSec":2,"atNs":"$now","running":true,"length":4,"fields":{"slot":0,"pass":0}}}}
+{"dir":"!","side":"plugin","do":"sleep","ms":1200}
+{"dir":"<","msg":{"ev":"stream","instance":"$uuid1","name":"playhead","v":{"pos":"$num","perSec":2,"atNs":"$num","running":true,"length":4,"fields":{"slot":0,"pass":0},"next":{"atNs":"$num","pos":0,"fields":{"slot":0,"pass":1}}}},"skip":["stream"]}

@@ -1,0 +1,16 @@
+{"dir":"#","note":"streams run only while wanted; unstream is quiet","sides":["plugin","host"]}
+{"dir":"!","side":"plugin","do":"spawn","as":"$uuid1","track":"Drums"}
+{"dir":"!","side":"host","do":"approved","kind":"org.example.demo"}
+{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid1","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1"],"label":null,"track":{"name":"Drums","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":">","msg":{"op":"manifest","id":1,"instance":"$uuid1"},"auto":true}
+{"dir":"<","msg":{"ev":"ok","id":1,"instance":"$uuid1","manifest":"$manifest"}}
+{"dir":">","msg":{"op":"welcome","instance":"$uuid1","host":"$str","status":"active","why":null},"auto":true}
+{"dir":"!","side":"both","do":"quiet","ms":200}
+{"dir":">","msg":{"op":"stream","id":2,"instance":"$uuid1","name":"level","hz":30}}
+{"dir":"<","msg":{"ev":"ok","id":2,"instance":"$uuid1","hz":30}}
+{"dir":"<","msg":{"ev":"stream","instance":"$uuid1","name":"level","v":"$num"}}
+{"dir":">","msg":{"op":"unstream","id":3,"instance":"$uuid1","name":"level"}}
+{"dir":"<","msg":{"ev":"ok","id":3,"instance":"$uuid1"},"skip":["stream"]}
+{"dir":"!","side":"both","do":"quiet","ms":300}
+{"dir":">","msg":{"op":"stream","id":4,"instance":"$uuid1","name":"nope","hz":30}}
+{"dir":"<","msg":{"ev":"error","id":4,"instance":"$uuid1","code":"unknown_name","msg":"$str"}}

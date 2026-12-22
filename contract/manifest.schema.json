@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Padlane plugin manifest 1",
+  "description": "Rules a schema can't express are in contract.md sections 2 and 3: nesting depth, sizes, names unique across values, triggers and holds, reserved names, default inside its range.",
+  "type": "object",
+  "required": ["manifest", "kind", "name", "version", "class"],
+  "additionalProperties": false,
+  "properties": {
+    "manifest": { "const": 1 },
+    "kind": { "type": "string", "maxLength": 100, "pattern": "^[a-z0-9]+(\\.[a-z0-9-]+)+$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.-]+)?$" },
+    "vendor": { "type": "string", "maxLength": 64 },
+    "class": { "enum": ["effect", "instrument"] },
+    "values": { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/value" } },
+    "triggers": { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/press" } },
+    "holds": { "type": "object", "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/press" } },
+    "commands": { "type": "object", "maxProperties": 128, "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/command" } },
+    "events": { "type": "object", "maxProperties": 64, "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/event" } },
+    "streams": { "type": "object", "maxProperties": 16, "propertyNames": { "$ref": "#/$defs/name" }, "additionalProperties": { "$ref": "#/$defs/stream" } }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]{0,47}$" },
+    "types": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/type" }
+    },
+    "type": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["bool", "int", "number", "text", "choice", "color", "list", "object"] },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "step": { "type": "number", "exclusiveMinimum": 0 },
+        "unit": { "type": "string", "maxLength": 8 },
+        "curve": { "enum": ["linear", "log"] },
+        "maxLen": { "type": "integer", "minimum": 1, "maximum": 4096 },
+        "options": { "type": "array", "minItems": 1, "maxItems": 128, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 64 } },
+        "of": { "$ref": "#/$defs/type" },
+        "fields": { "$ref": "#/$defs/types" },
+        "doc": { "type": "string", "maxLength": 1000 },
+        "required": { "type": "boolean" }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "text" } } }, "then": { "required": ["maxLen"], "properties": { "maxLen": { "maximum": 1024 } } } },
+        { "if": { "properties": { "type": { "const": "list" } } }, "then": { "required": ["of", "maxLen"] } },
+        { "if": { "properties": { "type": { "const": "choice" } } }, "then": { "required": ["options"] } },
+        { "if": { "properties": { "type": { "const": "object" } } }, "then": { "required": ["fields"] } }
+      ]
+    },
+    "value": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "label": { "type": "string", "maxLength": 64 },
+        "doc": { "type": "string", "maxLength": 1000 },
+        "default": true,
+        "automate": { "type": "boolean" },
+        "readOnly": { "type": "boolean" },
+        "save": { "type": "boolean" }
+      },
+      "if": { "properties": { "type": { "const": "wave" } } },
+      "then": {
+        "required": ["columns", "channels"],
+        "properties": {
+          "columns": { "type": "integer", "minimum": 1, "maximum": 4096 },
+          "channels": { "enum": [1, 2] },
+          "automate": { "const": false },
+          "readOnly": { "const": true }
+        }
+      },
+      "else": {
+        "$ref": "#/$defs/type",
+        "allOf": [
+          { "if": { "properties": { "type": { "enum": ["int", "number"] } } }, "then": { "required": ["min", "max"] } },
+          { "if": { "properties": { "automate": { "const": true } }, "required": ["automate"] }, "then": { "properties": { "type": { "enum": ["bool", "int", "number", "choice"] }, "readOnly": { "const": false } } } }
+        ]
+      }
+    },
+    "press": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string", "maxLength": 64 },
+        "doc": { "type": "string", "maxLength": 1000 },
+        "automate": { "type": "boolean" }
+      }
+    },
+    "command": {
+      "type": "object",
+      "required": ["class"],
+      "additionalProperties": false,
+      "properties": {
+        "class": { "enum": ["read", "play", "edit", "file"] },
+        "args": { "$ref": "#/$defs/types" },
+        "reply": { "$ref": "#/$defs/types" },
+        "doc": { "type": "string", "maxLength": 1000 }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "fields": { "$ref": "#/$defs/types" }, "doc": { "type": "string", "maxLength": 1000 } }
+    },
+    "stream": {
+      "type": "object",
+      "required": ["type"],
+      "properties": { "hz": { "type": "number", "minimum": 1, "maximum": 60 } },
+      "if": { "properties": { "type": { "const": "anchor" } } },
+      "then": { "required": ["unit"], "properties": { "unit": { "enum": ["beats", "seconds", "ratio"] }, "fields": { "$ref": "#/$defs/types" } } },
+      "else": { "$ref": "#/$defs/type" }
+    }
+  }
+}

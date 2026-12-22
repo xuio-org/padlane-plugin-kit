@@ -1,0 +1,49 @@
+{
+  "manifest": 1,
+  "kind": "org.example.demo",
+  "name": "Link Demo",
+  "version": "0.1.0",
+  "vendor": "Example",
+  "class": "effect",
+  "values": {
+    "engage": { "type": "bool", "default": false, "automate": true, "save": false, "label": "Engage" },
+    "depth": { "type": "number", "min": 0, "max": 1, "default": 0.5, "unit": "%", "automate": true, "label": "Depth" },
+    "swing": { "type": "number", "min": 50, "max": 75, "step": 0.5, "default": 50, "unit": "%", "automate": true, "label": "Swing" },
+    "rate": { "type": "choice", "options": ["1/4", "1/8", "1/16", "1/32"], "default": "1/8", "automate": true, "label": "Rate" },
+    "slot": { "type": "int", "min": 0, "max": 7, "default": 0, "automate": true, "label": "Slot" },
+    "name": { "type": "text", "maxLen": 16, "label": "Name" },
+    "tint": { "type": "color", "default": "#3366FF" },
+    "pattern": { "type": "list", "of": { "type": "int", "min": -1, "max": 15 }, "maxLen": 16, "readOnly": true, "doc": "Slice per step, -1 = empty. Changed with paint." },
+    "rolls": { "type": "int", "min": 0, "max": 1000000, "readOnly": true, "save": false },
+    "frozen": { "type": "bool", "readOnly": true },
+    "loop": { "type": "wave", "columns": 1024, "channels": 1, "doc": "The captured bar" }
+  },
+  "triggers": {
+    "roll": { "label": "Roll", "automate": true, "doc": "Rolls new steps" }
+  },
+  "holds": {
+    "fill": { "label": "Fill", "automate": true, "doc": "Plays the fill while held" }
+  },
+  "commands": {
+    "paint": {
+      "class": "edit",
+      "args": {
+        "steps": { "type": "list", "of": { "type": "int", "min": 0, "max": 15 }, "maxLen": 16, "required": true },
+        "slice": { "type": "int", "min": -1, "max": 15, "required": true }
+      },
+      "reply": { "changed": { "type": "int" } },
+      "doc": "Writes one slice to several steps"
+    },
+    "freeze": { "class": "play", "args": { "on": { "type": "bool", "required": true } }, "doc": "Keeps the current pattern" },
+    "peek": { "class": "read", "reply": { "rolls": { "type": "int" } } },
+    "boom": { "class": "read", "doc": "Panics, for tests" },
+    "capture": { "class": "play", "doc": "Fills the wave" }
+  },
+  "events": {
+    "rolled": { "fields": { "index": { "type": "int" } } }
+  },
+  "streams": {
+    "level": { "type": "number", "min": 0, "max": 4, "hz": 30 },
+    "playhead": { "type": "anchor", "unit": "beats", "hz": 30, "fields": { "slot": { "type": "int" }, "pass": { "type": "int" } } }
+  }
+}
