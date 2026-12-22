@@ -100,7 +100,7 @@ fn main() {
     let state = plugin.save();
     let second = make();
     assert_eq!(second.restore(state), kResultOk);
-    assert_eq!(wait(&handler, 1), [Told::Restart(RestartFlags_::kParamValuesChanged as i32)]);
+    assert_eq!(wait(&handler, 1), [Told::Restart(RestartFlags_::kParamValuesChanged)]);
     assert_eq!(second.value(gain), 0.25);
 
     // Removed while a call to the main thread is waiting: nothing may crash.

@@ -74,7 +74,7 @@ fn block<P: Plugin>(shell: &Shell<P>, v: f32, frames: usize) -> [Vec<f32>; 2] {
     sound
 }
 
-fn call(shell: &Shell<Gain>, name: &str, args: Value) -> Result<Value, PluginError> {
+fn call<P: Plugin>(shell: &Shell<P>, name: &str, args: Value) -> Result<Value, PluginError> {
     let (tx, rx) = std::sync::mpsc::channel();
     shell.instance.call(name, args, Box::new(move |r| tx.send(r).unwrap()));
     rx.recv_timeout(Duration::from_secs(5)).unwrap()
@@ -256,4 +256,63 @@ fn the_track_name_arrives() {
     }
     let track = shell.instance.core.track();
     assert_eq!((track.name.as_deref(), track.index, track.colour), (Some("Bass ü"), Some(3), None));
+}
+
+/// The demo plugin's own file: only in here can its commands be called without a connection.
+#[path = "../../../examples/demo/src/demo.rs"]
+mod demo;
+
+/// What section 10 of the contract says.
+#[test]
+fn the_demo_plugin_does_what_the_contract_says() {
+    let shell = Shell::<demo::Demo>::new().unwrap();
+    start(&shell, 48000.0, 64, false);
+    let core = shell.instance.core.clone();
+    let value = |name: &str| core.store.value(core.store.id(name).unwrap());
+    let ask = |name: &str, args: &str| call(&shell, name, Value::from_json(&serde_json::from_str(args).unwrap()));
+    let int = |name: &str, n: i64| Ok(Value::object([(name, n)]));
+
+    let mut pattern = vec![Value::Int(-1); 16];
+    assert_eq!(value("pattern"), Value::List(pattern.clone()));
+    assert_eq!(ask("paint", r#"{"steps": [0, 4, 8], "slice": 3}"#), int("changed", 3));
+    [0, 4, 8].into_iter().for_each(|i| pattern[i] = Value::Int(3));
+    assert_eq!(value("pattern"), Value::List(pattern));
+    assert_eq!(ask("paint", r#"{"steps": [], "slice": 3}"#).unwrap_err().code, Code::Own("empty".into()));
+    assert_eq!(ask("boom", "{}").unwrap_err().code, Code::Panic);
+    ask("freeze", r#"{"on": true}"#).unwrap();
+    assert_eq!(value("frozen"), Value::Bool(true));
+    ask("capture", "{}").unwrap();
+    assert_eq!(value("loop").to_json(), serde_json::json!({"beats": 4, "columns": 8, "data": "gX+Bf4F/gX+Bf4F/gX+Bfw=="}));
+
+    let roll = core.store.id("roll").unwrap();
+    core.store.trigger(roll);
+    core.store.trigger(roll);
+    assert_eq!(block(&shell, -0.5, 64), [vec![-0.5; 64], vec![-0.5; 64]], "the sound passes through");
+    assert_eq!(ask("peek", "{}"), int("rolls", 2));
+    let (mut events, since) = (Vec::new(), Instant::now());
+    while events.len() < 2 && since.elapsed() < Duration::from_secs(5) {
+        events.extend(core.take_events());
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(events.iter().map(|e| e.data["index"].as_i64().unwrap()).collect::<Vec<_>>(), [1, 2]);
+
+    let stream = |name: &str| core.store.manifest().streams.iter().position(|(n, _)| n == name).unwrap();
+    assert_eq!(core.streams[stream("level")].read_level(), Some(0.5));
+    // The playhead: standing, in the first beat, and in the last beat of the second pass.
+    let playhead = |beats: f64, playing: bool| {
+        let mut side = lock(&shell.instance.side);
+        let side = side.as_mut().unwrap();
+        let host = crate::transport::HostTime { playing, tempo: 120.0, beats, ..Default::default() };
+        side.begin(&core, 1_000_000_000, 64);
+        side.run(&core, &host, 64, |_, sound| sound.into_iter().for_each(|s| s.fill(0.0)), |_, _| {});
+        core.streams[stream("playhead")].read_anchor().unwrap()
+    };
+    let m = playhead(0.0, false);
+    assert_eq!((m.running, m.pos, m.length, m.next), (false, 0.0, 4.0, None));
+    let m = playhead(0.5, true);
+    assert_eq!((m.running, m.pos, m.per_sec, m.next), (true, 0.5, 2.0, None));
+    let m = playhead(7.5, true);
+    let next = m.next.unwrap();
+    assert_eq!((m.pos, m.fields[1], next.pos, next.fields[1]), (3.5, 1.0, 0.0, 2.0));
+    assert_eq!(next.at_ns - m.at_ns, 250_000_000);
 }

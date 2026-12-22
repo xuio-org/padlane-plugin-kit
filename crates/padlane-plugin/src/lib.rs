@@ -30,5 +30,8 @@ static ALLOC: guard::AudioAlloc = guard::AudioAlloc;
 #[doc = include_str!("../../../templates/plugin/AGENTS.md")]
 struct Guide;
 
+// The tests also compile the demo plugin, which knows this crate by its name.
+#[cfg(test)]
+extern crate self as padlane_plugin;
 #[cfg(test)]
 mod tests;

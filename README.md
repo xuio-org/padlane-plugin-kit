@@ -9,7 +9,7 @@ Write VST3 plugins for macOS in Rust and control them from Padlane. Work in prog
 | `padlane-plugin` | VST3 shell, parameters, bar clock, hand-over to the audio thread |
 | `padlane-plugin-test` | test host |
 
-To write a plugin, copy `templates/plugin` and read its `README.md`. `examples/gain` is the smallest one.
+To write a plugin, copy `templates/plugin` and read its `README.md`. `examples/gain` is the smallest one, `examples/demo` has one of everything.
 
 `contract/` holds the rules between a plugin and Padlane Host, with test conversations that both sides replay.
 

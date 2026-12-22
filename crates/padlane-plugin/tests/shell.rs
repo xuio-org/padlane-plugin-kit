@@ -39,7 +39,7 @@ fn until(plugin: &Loaded, mut done: impl FnMut(&[Vec<f32>; 2]) -> bool) {
 fn song(beats: f64) -> ProcessContext {
     // SAFETY: plain numbers.
     let mut c: ProcessContext = unsafe { std::mem::zeroed() };
-    c.state = (kPlaying | kTempoValid | kProjectTimeMusicValid | kBarPositionValid | kTimeSigValid) as u32;
+    c.state = kPlaying | kTempoValid | kProjectTimeMusicValid | kBarPositionValid | kTimeSigValid;
     (c.sampleRate, c.tempo, c.timeSigNumerator, c.timeSigDenominator) = (48_000.0, 120.0, 4, 4);
     (c.projectTimeMusic, c.barPositionMusic) = (beats, (beats / 4.0).floor() * 4.0);
     c

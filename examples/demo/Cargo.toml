@@ -1,0 +1,13 @@
+[package]
+name = "demo"
+description = "The demo plugin of the contract. The tests of both sides use it."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+padlane-plugin.workspace = true

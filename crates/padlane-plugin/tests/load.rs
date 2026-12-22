@@ -87,3 +87,18 @@ fn the_template_builds_in_another_folder_and_plays() {
 
     std::fs::remove_dir_all(&copy).unwrap();
 }
+
+/// The demo plugin of the contract, as the library that a DAW loads.
+#[test]
+fn the_demo_plugin_loads_and_shows_its_parameters() {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/demo");
+    let plugin = Library::load(&build(&example, &target(), "demo")).create();
+    let depth = plugin.param("depth");
+    for title in ["engage", "swing", "rate", "slot", "roll", "fill"] {
+        plugin.param(title);
+    }
+    plugin.start(48_000.0, 64);
+    let (sound, _) = plugin.block([&[0.5; 64]; 2], Input { points: vec![(depth, 0, 0.75)], ..Input::default() });
+    assert_eq!(sound[0], [0.5; 64]);
+    assert_eq!(plugin.value(depth), 0.75);
+}
