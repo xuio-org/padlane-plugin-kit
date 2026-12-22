@@ -13,6 +13,7 @@ serde_json.workspace = true
 hound.workspace = true
 libc.workspace = true
 objc = "0.2"
+png = "0.17"
 
 [[bin]]
 name = "plugin-test"

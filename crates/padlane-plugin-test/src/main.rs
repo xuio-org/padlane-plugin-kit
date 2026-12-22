@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
-use padlane_plugin_test::{endurance, null_test, onsets, stage, stay_alone, Audio, Error, Host, Render, Result, Run, Script, INFINITE_TAIL};
+use padlane_plugin_test::{endurance, null_test, onsets, run_main_queue, stage, stay_alone, window::set_dark, Audio, Error, Host, Render, Result, Run, Script, INFINITE_TAIL};
 use serde_json::{json, Value};
 
 const HELP: &str = "\
@@ -32,6 +32,8 @@ plugin-test runs a VST3 plugin without a DAW and checks what it plays.
       Everything a plugin must survive before it goes on a stage, in about a minute.
       --part <name> (more than once), --strict (notes are failures too), --limit 50 (percent of a block's time),
       --seed 1, --timeout 120 (seconds per part), --jobs <n>
+  plugin-test picture <plugin.vst3> <out.png> [--dark]
+      What the window of the plugin looks like, without showing it.
   plugin-test run <plugin.vst3 or library>
       Keeps the plugin running outside a DAW until Ctrl-C, so that you can control it through the link.
       --for <seconds>, --count 1 (instances), --tempo 120, --stop (the transport stands still), --block 512, --rate 48000
@@ -50,7 +52,7 @@ struct Args {
 
 impl Args {
     fn new(words: impl Iterator<Item = String>) -> Args {
-        const SWITCHES: [&str; 8] = ["stop", "real-host", "json", "compensate", "live", "strict", "help", "version"];
+        const SWITCHES: [&str; 9] = ["dark", "stop", "real-host", "json", "compensate", "live", "strict", "help", "version"];
         let (mut plain, mut options, mut words) = (vec![], vec![], words);
         while let Some(w) = words.next() {
             match w.strip_prefix("--") {
@@ -125,6 +127,7 @@ fn main() -> ExitCode {
         "compare" => compare(args),
         "endurance" => endure(args, as_json),
         "stage" => stage_test(args),
+        "picture" => picture(args),
         "run" => keep_running(args, as_json),
         other => Err(Error(format!("\"{other}\" is no command. See plugin-test --help."))),
     };
@@ -176,6 +179,22 @@ fn info(mut args: Args) -> Result<Outcome> {
         })).collect::<Vec<_>>(),
     });
     Ok(Outcome { ok: true, text, json })
+}
+
+fn picture(mut args: Args) -> Result<Outcome> {
+    let (path, out, class, dark) = (args.file("The plugin")?, args.file("The picture")?, args.text("class")?, args.switch("dark"));
+    args.end()?;
+    let host = Host::load(&path)?;
+    let mut plugin = host.instance_of(class.as_deref())?;
+    plugin.activate(&Default::default())?;
+    set_dark(dark);
+    let mut window = plugin.window()?.ok_or_else(|| Error("The plugin has no window.".into()))?;
+    window.open()?;
+    run_main_queue(Duration::from_millis(500));
+    let picture = window.picture()?;
+    picture.write(&out)?;
+    let (width, height) = (picture.width, picture.height);
+    Ok(Outcome { ok: true, text: format!("{}: {width} x {height} pixels.", out.display()), json: json!({"out": out, "width": width, "height": height}) })
 }
 
 /// The options that `render` and `compare` share: the plugin, the input and how to render.

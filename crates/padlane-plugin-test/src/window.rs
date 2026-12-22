@@ -62,6 +62,19 @@ pub struct Picture {
     pub pixels: Vec<u8>,
 }
 
+impl Picture {
+    /// Writes a PNG file.
+    pub fn write(&self, path: impl AsRef<std::path::Path>) -> Result<()> {
+        let path = path.as_ref();
+        let bad = |e: &dyn std::fmt::Display| err(format!("{}: {e}", path.display()));
+        let file = std::fs::File::create(path).map_err(|e| bad(&e))?;
+        let mut png = png::Encoder::new(std::io::BufWriter::new(file), self.width as u32, self.height as u32);
+        png.set_color(png::ColorType::Rgba);
+        png.set_depth(png::BitDepth::Eight);
+        png.write_header().and_then(|mut w| w.write_image_data(&self.pixels)).map_err(|e| bad(&e))
+    }
+}
+
 /// The open or closed window of an instance. It may live longer than the instance.
 pub struct Window {
     view: Option<ComPtr<IPlugView>>,
