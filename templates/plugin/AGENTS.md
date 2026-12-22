@@ -20,8 +20,8 @@ A VST3 plugin for macOS in Rust, built with `padlane-plugin`. All of it is in `s
 | In the manifest | Handle | In `process` | In `Control` |
 |---|---|---|---|
 | `.value(..)` number, int | `setup.number` | `ctx.at(&h, i)`, `ctx.set(&h, v)` | `h.get()`, `h.set(v)` |
-| `.value(..)` bool | `setup.switch` | `h.is_on()`, `ctx.set(&h, 0.0 or 1.0)` | `h.is_on()`, `h.set(on)` |
-| `.value(..)` choice | `setup.choice` | `h.index()`, `ctx.set(&h, index)` | `h.index()`, `h.set(index)` |
+| `.value(..)` bool | `setup.switch` | `ctx.at(&h, i) > 0.5`, `ctx.set(&h, 0.0 or 1.0)` | `h.is_on()`, `h.set(on)` |
+| `.value(..)` choice | `setup.choice` | `ctx.at(&h, i) as usize`, `ctx.set(&h, index)` | `h.index()`, `h.set(index)` |
 | `.value(..)` text, list, object | `setup.data` | a `reader`, see below | `h.get()`, `h.put(v)`, `h.update(..)` |
 | `.trigger(..)` | `setup.trigger` | `ctx.presses(&h)` | `h.press()` |
 | `.hold(..)` | `setup.hold` | `ctx.edges(&h)`, `h.is_on()` | `h.is_on()` |
@@ -39,6 +39,8 @@ song unless it has `.dont_save()`.
 - No files, no locks, no `println!`, no waiting.
 - It gets at most `setup.max_block` samples, and often fewer. Use `audio.frames()`.
 - Every sample number counts from the start of this piece. Handle presses at their sample, as in `src/lib.rs`.
+- Read switches and choices with `ctx.at(&h, i)` too, not only knobs. Then automation acts at its exact sample;
+  `is_on()` and `index()` give the newest value, for the whole block.
 - Read the song position from `ctx.transport`. For things on the beat use `ctx.transport.crossings(grid)`: it finds
   every line exactly once, also across loops.
 - Fade over a few milliseconds when something is switched, or it clicks.
@@ -55,6 +57,9 @@ song unless it has `.dont_save()`.
 
 - Don't change the plugin id or the name of a value, trigger or hold once songs are saved with them. Live's
   automation and the saved state find them by name. Change `.label(..)` instead.
+- Don't change the range, step, curve or options of an automated value once a song uses it: Live saves its automation
+  as a place between 0 and 1, which would then mean something else. Add a new value instead.
+- The fields of an anchor go into `Moving` by position, in the order in which the manifest declares them.
 - Names are lower case. If the test says that a name is wrong, it also says why.
 
 ## Limits
@@ -127,12 +132,10 @@ impl Plugin for Clicker {
         let pattern = *self.pattern.get();
         let mut lines = ctx.transport.crossings(Grid::steps(STEPS as u32)).peekable();
         let mut notes = ctx.notes().peekable();
-        let hz = [440.0, 880.0][self.sound.index()];
-        let turn = hz / ctx.sample_rate as f32;
 
         for i in 0..audio.frames() {
             while let Some(line) = lines.next_if(|line| line.sample == i) {
-                if self.on.is_on() && pattern[line.step as usize % STEPS] {
+                if ctx.at(&self.on, i) > 0.5 && pattern[line.step as usize % STEPS] {
                     self.click = 0.5;
                     ctx.emit(&self.played, &[line.step as f64]);
                 }
@@ -142,6 +145,8 @@ impl Plugin for Clicker {
                     self.click = note.velocity;
                 }
             }
+            let hz = [440.0, 880.0][ctx.at(&self.sound, i) as usize];
+            let turn = hz / ctx.sample_rate as f32;
             let s = (self.phase * std::f32::consts::TAU).sin() * self.click;
             self.phase = (self.phase + turn).fract();
             self.click *= 0.999;
