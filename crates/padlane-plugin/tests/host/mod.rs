@@ -156,10 +156,18 @@ pub struct Input {
 /// A loaded library.
 pub struct Library {
     factory: ComPtr<IPluginFactory>,
-    lib: libloading::Library,
+    /// Not there for a plugin that is part of the test itself.
+    lib: Option<libloading::Library>,
 }
 
 impl Library {
+    /// A plugin that is part of the test.
+    pub fn inside<P: padlane_plugin::Plugin>() -> Library {
+        // SAFETY: the function answers an owned factory.
+        let factory = unsafe { ComPtr::from_raw(padlane_plugin::vst::factory::<P>().cast()) };
+        Library { factory: factory.expect("a factory"), lib: None }
+    }
+
     pub fn load(path: &Path) -> Library {
         // SAFETY: we built the library; its entry points have the VST3 signatures.
         unsafe {
@@ -168,7 +176,7 @@ impl Library {
             assert!(entry(std::ptr::null_mut()));
             let get = lib.get::<unsafe extern "system" fn() -> *mut IPluginFactory>(b"GetPluginFactory").expect("GetPluginFactory");
             let factory = ComPtr::from_raw(get()).expect("a factory");
-            Library { factory, lib }
+            Library { factory, lib: Some(lib) }
         }
     }
 

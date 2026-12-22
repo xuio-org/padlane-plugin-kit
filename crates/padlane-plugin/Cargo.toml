@@ -16,3 +16,7 @@ assert_no_alloc.workspace = true
 
 [dev-dependencies]
 libloading.workspace = true
+
+[[test]]
+name = "main_thread"
+harness = false

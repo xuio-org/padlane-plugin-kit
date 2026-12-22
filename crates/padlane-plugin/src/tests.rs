@@ -2,7 +2,7 @@
 use crate::core::{lock, param_id};
 use crate::model::*;
 use crate::vst::Shell;
-use crate::{Audio, Context, Control, Number, Plugin, Setup, Trigger};
+use crate::{model, Audio, Context, Control, Hold, Number, Plugin, Setup, Trigger};
 use std::time::{Duration, Instant};
 use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
@@ -48,7 +48,7 @@ impl Control for Behind {
     }
 }
 
-fn start(shell: &Shell<Gain>, rate: f64, max: i32, offline: bool) {
+fn start<P: Plugin>(shell: &Shell<P>, rate: f64, max: i32, offline: bool) {
     let mode = if offline { ProcessModes_::kOffline } else { ProcessModes_::kRealtime };
     let mut setup = ProcessSetup { processMode: mode as i32, symbolicSampleSize: 0, maxSamplesPerBlock: max, sampleRate: rate };
     unsafe {
@@ -58,7 +58,7 @@ fn start(shell: &Shell<Gain>, rate: f64, max: i32, offline: bool) {
 }
 
 /// One block in place, both channels `v`. Answers left and right.
-fn block(shell: &Shell<Gain>, v: f32, frames: usize) -> [Vec<f32>; 2] {
+fn block<P: Plugin>(shell: &Shell<P>, v: f32, frames: usize) -> [Vec<f32>; 2] {
     let mut sound = [vec![v; frames], vec![v; frames]];
     let mut list = [sound[0].as_mut_ptr(), sound[1].as_mut_ptr()];
     unsafe {
@@ -147,4 +147,113 @@ fn parameters_move_exactly_and_the_state_comes_back() {
     assert_eq!(copy.instance.core.store.get(gain), 1.0);
     assert_ne!(copy.instance.core.instance(), core.instance(), "a duplicate gets its own id");
     unsafe { assert_eq!(copy.getParamNormalized(param_id("gain")), 1.0) };
+}
+
+/// Answers how often its hold was pressed and let go, instead of sound.
+struct Held(Hold, crate::Event);
+impl Plugin for Held {
+    type Control = ();
+    fn manifest() -> Manifest {
+        let on = Type::Bool.required();
+        Manifest::new("org.example.held", "Held", "0.1.0", Class::Effect)
+            .hold("grip", Press::new())
+            .event("edge", model::Event::new().field("on", on))
+    }
+    fn new(setup: &Setup) -> (Self, ()) {
+        (Held(setup.hold("grip"), setup.event("edge")), ())
+    }
+    fn process(&mut self, audio: &mut Audio, ctx: &mut Context) {
+        audio.left.fill(0.0);
+        audio.right.fill(0.0);
+        for e in ctx.edges(&self.0) {
+            if e.on { audio.left[0] += 1.0 } else { audio.right[0] += 1.0 }
+            ctx.emit(&self.1, &[e.on as u8 as f64]);
+        }
+    }
+}
+
+#[test]
+fn a_hold_from_outside_and_its_events() {
+    let shell = Shell::<Held>::new().unwrap();
+    start(&shell, 48000.0, 64, false);
+    let core = shell.instance.core.clone();
+    let grip = core.store.id("grip").unwrap();
+    let edges = || block(&shell, 1.0, 64).map(|side| side[0]);
+    let hold = |by: &str, on| core.store.hold(grip, by, on).map(drop).unwrap();
+
+    hold("a", true);
+    assert_eq!([edges(), edges()], [[1.0, 0.0], [0.0, 0.0]]);
+    hold("b", true);
+    hold("a", false);
+    assert_eq!(edges(), [0.0, 0.0], "b still holds it");
+    core.store.release_all_remote();
+    assert_eq!(edges(), [0.0, 1.0]);
+    // A tap that is over before the next block.
+    hold("a", true);
+    hold("a", false);
+    assert_eq!([edges(), edges()], [[1.0, 1.0], [0.0, 0.0]]);
+
+    let (mut events, since) = (Vec::new(), Instant::now());
+    while events.len() < 4 && since.elapsed() < Duration::from_secs(5) {
+        events.extend(core.take_events());
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let on: Vec<_> = events.iter().map(|e| (e.name.as_str(), e.data["on"].as_bool().unwrap())).collect();
+    assert_eq!(on, [("edge", true), ("edge", false), ("edge", true), ("edge", false)]);
+}
+
+/// The attributes of a track as Live sends them.
+struct TrackInfo;
+impl vst3::Class for TrackInfo {
+    type Interfaces = (IAttributeList,);
+}
+#[allow(non_snake_case)]
+impl IAttributeListTrait for TrackInfo {
+    unsafe fn setInt(&self, _id: IAttrID, _v: int64) -> tresult {
+        kNotImplemented
+    }
+    unsafe fn getInt(&self, id: IAttrID, v: *mut int64) -> tresult {
+        if std::ffi::CStr::from_ptr(id) != std::ffi::CStr::from_ptr(ChannelContext::kChannelIndexKey) {
+            return kResultFalse;
+        }
+        *v = 3;
+        kResultOk
+    }
+    unsafe fn setFloat(&self, _id: IAttrID, _v: f64) -> tresult {
+        kNotImplemented
+    }
+    unsafe fn getFloat(&self, _id: IAttrID, _v: *mut f64) -> tresult {
+        kResultFalse
+    }
+    unsafe fn setString(&self, _id: IAttrID, _s: *const TChar) -> tresult {
+        kNotImplemented
+    }
+    unsafe fn getString(&self, id: IAttrID, to: *mut TChar, bytes: uint32) -> tresult {
+        if std::ffi::CStr::from_ptr(id) != std::ffi::CStr::from_ptr(ChannelContext::kChannelNameKey) {
+            return kResultFalse;
+        }
+        let name: Vec<u16> = "Bass ü\0".encode_utf16().collect();
+        assert!(bytes as usize >= name.len() * 2);
+        std::ptr::copy_nonoverlapping(name.as_ptr(), to, name.len());
+        kResultOk
+    }
+    unsafe fn setBinary(&self, _id: IAttrID, _data: *const std::ffi::c_void, _size: uint32) -> tresult {
+        kNotImplemented
+    }
+    unsafe fn getBinary(&self, _id: IAttrID, _data: *mut *const std::ffi::c_void, _size: *mut uint32) -> tresult {
+        kResultFalse
+    }
+}
+
+#[test]
+fn the_track_name_arrives() {
+    use vst3::Steinberg::Vst::ChannelContext::IInfoListenerTrait;
+    let shell = Shell::<Held>::new().unwrap();
+    let info = vst3::ComWrapper::new(TrackInfo);
+    unsafe {
+        assert_eq!(shell.setChannelContextInfos(info.as_com_ref().unwrap().as_ptr()), kResultOk);
+        assert_eq!(shell.setChannelContextInfos(std::ptr::null_mut()), kInvalidArgument);
+    }
+    let track = shell.instance.core.track();
+    assert_eq!((track.name.as_deref(), track.index, track.colour), (Some("Bass ü"), Some(3), None));
 }
