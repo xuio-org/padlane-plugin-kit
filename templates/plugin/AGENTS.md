@@ -62,7 +62,8 @@ Live asks to save after every playback.
 - For your own, write `fn window(setup: &Setup) -> Window` in `impl Plugin`, as in the bigger example below. It gets
   the handles by name, as `new` does, and draws with `egui` (`padlane_plugin::window::egui`).
 - `window::slider`, `switch`, `choice`, `button` (a trigger) and `hold` show a handle and change it. Live records
-  that and can undo it. `window::connection(ui)` shows the connection to Padlane.
+  changed values and can undo them, but not a press of `button` or `hold`. `window::connection(ui)` shows the
+  connection to Padlane.
 - For a control that you paint yourself, call `window::change(&response, &handle, new)` when somebody moved it. Don't
   use `h.set(..)` in the window.
 - Everything in it runs on Live's main thread, up to 30 times a second: no files, no waiting, no long calculations.
