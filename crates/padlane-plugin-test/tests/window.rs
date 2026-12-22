@@ -1,6 +1,7 @@
 //! Opens the window of the demo plugin as a DAW does, without showing it. A program of its own: windows need the
 //! main thread.
-use padlane_plugin_test::{run_main_queue, stay_alone, Block, Host, Setup};
+use padlane_plugin_test::window::Mouse::{Down, Drag, Up};
+use padlane_plugin_test::{run_main_queue, stay_alone, Block, Edit, Host, Instance, Setup};
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering::*};
@@ -8,6 +9,59 @@ use std::time::Duration;
 
 fn wait() {
     run_main_queue(Duration::from_millis(200));
+}
+
+/// Stops the sound also when a test fails: otherwise the program would wait for it forever.
+struct Stop<'a>(&'a AtomicBool);
+
+impl Drop for Stop<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Relaxed);
+    }
+}
+
+/// What Live hears when somebody uses the panel of the demo plugin.
+fn controls(demo: &Instance) {
+    let id = |name| demo.param(name).unwrap().id;
+    let (depth, slot, fill) = (id("Depth"), id("Slot"), id("Fill"));
+    let mut heard = 0;
+    let mut news = || {
+        wait();
+        let all = demo.edits();
+        let new: Vec<Edit> = all[heard..].iter().filter(|e| !matches!(e, Edit::Unsaved)).copied().collect();
+        heard = all.len();
+        new
+    };
+    let mut window = demo.window().unwrap().unwrap();
+    window.open().unwrap();
+    news();
+
+    // The slider of Depth goes from x = 8 to 108.
+    window.mouse(Down, 58.0, 92.0);
+    window.mouse(Drag, 80.0, 92.0);
+    let new = news();
+    assert!(matches!(new[..], [Edit::Begin(a), .., Edit::Perform(b, v)] if a == depth && b == depth && v > 0.6), "{new:?}");
+    window.mouse(Up, 80.0, 92.0);
+    assert_eq!(news(), [Edit::End(depth)]);
+
+    // The painted boxes: the third one, in one click.
+    window.mouse(Down, 66.0, 135.0);
+    window.mouse(Up, 66.0, 135.0);
+    let new = news();
+    assert!(matches!(new[..], [Edit::Begin(a), Edit::Perform(b, v), Edit::End(c)] if [a, b, c] == [slot; 3] && (v - 2.0 / 7.0).abs() < 1e-6), "{new:?}");
+
+    // Closed in the middle of a drag, and of a hold.
+    window.mouse(Down, 58.0, 92.0);
+    window.mouse(Drag, 30.0, 92.0);
+    assert!(!news().contains(&Edit::End(depth)));
+    window.close();
+    assert_eq!(news(), [Edit::End(depth)], "a drag ends when the window closes");
+    window.open().unwrap();
+    wait();
+    window.mouse(Down, 57.0, 157.0);
+    assert_eq!(demo.value(fill), 1.0);
+    window.close();
+    assert_eq!(demo.value(fill), 0.0, "a hold ends when the window closes");
 }
 
 fn main() {
@@ -35,6 +89,7 @@ fn main() {
             }
             blocks
         });
+        let sounding = Stop(&stop);
         a.open().unwrap();
         b.open().unwrap();
         wait();
@@ -57,9 +112,11 @@ fn main() {
             wait();
             assert_eq!(a.views(), 1);
         }
-        stop.store(true, Relaxed);
+        drop(sounding);
         assert!(sound.join().unwrap() > 100, "the sound went on");
     });
+
+    controls(&host.instance().unwrap());
 
     // The host may let go in any order, also of an open window.
     drop(playing);

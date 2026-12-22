@@ -529,7 +529,7 @@ impl<P: Plugin> IEditControllerTrait for Shell<P> {
         ffi(null_mut(), || {
             let (padlane, live) = (self.instance.padlane.clone(), self.live.clone());
             let hands = Hands::new(self.instance.core.clone(), move || padlane.connection(), move || live.tell());
-            let view = View::new(crate::window::Window::standard(), hands);
+            let view = View::new(self.instance.window(), hands);
             ComWrapper::new(view).to_com_ptr::<IPlugView>().map_or(null_mut(), ComPtr::into_raw)
         })
     }

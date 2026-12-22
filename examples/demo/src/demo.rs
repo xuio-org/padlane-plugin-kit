@@ -1,5 +1,6 @@
 //! Lets the sound through and has one of everything a manifest can hold.
 use padlane_plugin::model::{Code, Manifest, PluginError, Value, Wave};
+use padlane_plugin::window::{self, egui, Window};
 use padlane_plugin::{Anchor, Audio, Context, Control, Data, Event, Level, Moving, Next, Number, Plugin, Setup, Switch, Trigger};
 
 /// Length of the loop that the playhead shows, in beats.
@@ -54,6 +55,43 @@ impl Plugin for Demo {
         let peak = audio.left.iter().chain(&*audio.right).fold(0.0f32, |peak, s| peak.max(s.abs()));
         self.level.set(peak as f64);
         self.playhead.set(&playhead(ctx, self.slot.get()));
+    }
+
+    fn window(setup: &Setup) -> Window {
+        let (engage, depth, rate) = (setup.switch("engage"), setup.number("depth"), setup.choice("rate"));
+        let (slot, roll, fill) = (setup.number("slot"), setup.trigger("roll"), setup.hold("fill"));
+        Window::new([320.0, 180.0], move |ui| {
+            ui.heading("Link Demo");
+            window::connection(ui);
+            ui.separator();
+            window::switch(ui, &engage, "Engage");
+            window::slider(ui, &depth, "Depth");
+            window::choice(ui, &rate, "Rate");
+            slots(ui, &slot);
+            ui.horizontal(|ui| {
+                window::button(ui, &roll, "Roll");
+                window::hold(ui, &fill, "Fill");
+            });
+        })
+        .resizable([320.0, 180.0], [640.0, 360.0])
+    }
+}
+
+/// A control of our own: eight boxes in a row. Click one, or drag across them.
+fn slots(ui: &mut egui::Ui, slot: &Number) {
+    let (area, response) = ui.allocate_exact_size(egui::vec2(192.0, 20.0), egui::Sense::click_and_drag());
+    let width = area.width() / 8.0;
+    if let Some(mouse) = response.interact_pointer_pos() {
+        let new = ((mouse.x - area.left()) / width).floor().clamp(0.0, 7.0) as f64;
+        if new != slot.get() {
+            window::change(&response, slot, new);
+        }
+    }
+    let look = ui.visuals();
+    for i in 0..8 {
+        let place = egui::Rect::from_min_size(area.min + egui::vec2(i as f32 * width, 0.0), egui::vec2(width - 4.0, area.height()));
+        let colour = if i as f64 == slot.get() { look.selection.bg_fill } else { look.widgets.inactive.bg_fill };
+        ui.painter().rect_filled(place, 3.0, colour);
     }
 }
 

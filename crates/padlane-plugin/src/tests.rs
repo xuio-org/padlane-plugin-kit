@@ -7,6 +7,9 @@ use std::time::{Duration, Instant};
 use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
 
+#[cfg(feature = "window")]
+mod window;
+
 struct Gain {
     gain: Number,
     boom: Trigger,

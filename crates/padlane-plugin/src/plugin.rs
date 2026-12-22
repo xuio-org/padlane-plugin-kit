@@ -32,6 +32,14 @@ pub trait Plugin: Send + Sized + 'static {
         let _ = sample_rate;
         0
     }
+
+    /// The window that Live opens for the plugin. Without your own version it shows the name and the connection to
+    /// Padlane. Runs each time Live asks for a window, maybe before `new`. See [`window`](crate::window).
+    #[cfg(feature = "window")]
+    fn window(setup: &Setup) -> crate::window::Window {
+        let _ = setup;
+        crate::window::Window::standard()
+    }
 }
 
 /// Everything beside the sound. Never runs on the audio thread, and one call comes after the other, but not always

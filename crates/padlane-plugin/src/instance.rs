@@ -156,6 +156,13 @@ impl<P: Plugin> Instance<P> {
         self.padlane.set_rate(rate);
     }
 
+    /// The window of the author, or the standard one if theirs panics.
+    #[cfg(feature = "window")]
+    pub fn window(&self) -> crate::window::Window {
+        let setup = setup(self.rate(), Reason::First, &self.core);
+        self.core.careful("Making the window", || P::window(&setup)).unwrap_or_else(|_| crate::window::Window::standard())
+    }
+
     pub fn rate(&self) -> Rate {
         *lock(&self.rate)
     }
@@ -267,6 +274,10 @@ fn buffers(frames: usize) -> [Vec<f32>; 2] {
     [vec![0.0; frames], vec![0.0; frames]]
 }
 
+fn setup(rate: Rate, reason: Reason, core: &Arc<Core>) -> Setup {
+    Setup { sample_rate: rate.sample_rate, max_block: rate.max_block, offline: rate.offline, reason, core: core.clone() }
+}
+
 fn not_started() -> PluginError {
     PluginError::new(Code::Busy, "The plugin isn't running yet.")
 }
@@ -274,7 +285,7 @@ fn not_started() -> PluginError {
 impl<P: Plugin> Inner<P> {
     /// Runs the author's `new` or `rebuild`. `None` after a panic: then the sound goes through unchanged.
     fn build(&self, rate: Rate, reason: Reason, old: Option<(Box<P>, P::Control)>) -> Option<(P, P::Control)> {
-        let setup = Setup { sample_rate: rate.sample_rate, max_block: rate.max_block, offline: rate.offline, reason, core: self.core.clone() };
+        let setup = setup(rate, reason, &self.core);
         let built = self.core.careful("Building the plugin", || match old {
             Some((p, c)) => P::rebuild(*p, c, &setup),
             None => P::new(&setup),

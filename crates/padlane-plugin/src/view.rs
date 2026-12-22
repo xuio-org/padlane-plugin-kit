@@ -38,6 +38,7 @@ impl View {
         if open.is_some() {
             drop(open);
             self.hands.let_go();
+            (self.hands.tell_live)();
         }
     }
 }
@@ -71,9 +72,11 @@ impl IPlugViewTrait for View {
                 let drawn = hands.core.careful("Drawing the window", || (*lock(&draw))(ui));
                 if let Err(why) = drawn {
                     hands.let_go();
+                    (hands.tell_live)();
                     // The window stops here and says so. The message of the first panic is in the log.
                     std::panic::resume_unwind(Box::new(why.to_string()));
                 }
+                hands.look_at_mouse(ui.ctx());
                 (hands.tell_live)();
             };
             // SAFETY: the host gives a valid NSView, on the main thread.
