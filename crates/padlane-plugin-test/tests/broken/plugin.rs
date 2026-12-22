@@ -14,9 +14,10 @@ use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
 use vst3::{uid, Class, ComRef, ComWrapper};
 
-const CLASSES: [&str; 23] = [
+const CLASSES: [&str; 25] = [
     "Good", "Late", "ScanThread", "ScanSocket", "LeaksThreads", "LeaksFiles", "Crashes", "Panics", "Hangs", "NaNStays", "NaNPasses",
     "NaNParameter", "Slow", "Waits", "Unwritten", "Overrun", "Forgets", "ForgetsAll", "WrongState", "LeaksMemory", "Refuses", "Delayed", "Halves",
+    "LeavesSlowly", "AsksToSave",
 ];
 const PARAMS: [(&str, f64); 4] = [("Gain", 1.0), ("Click", 0.0), ("Metronome", 0.0), ("Track", 0.0)];
 
@@ -97,6 +98,9 @@ impl<const KIND: u8> IPluginBaseTrait for Toy<KIND> {
         kResultOk
     }
     unsafe fn terminate(&self) -> tresult {
+        if self.is("LeavesSlowly") {
+            std::thread::sleep(Duration::from_millis(80));
+        }
         kResultOk
     }
 }
@@ -141,6 +145,9 @@ impl<const KIND: u8> IComponentTrait for Toy<KIND> {
                 ("WrongState", 0) => self.values[i].store((x * 0.5).to_bits(), Relaxed),
                 _ => self.values[i].store(x.to_bits(), Relaxed),
             }
+        }
+        if let (true, Some(h)) = (self.is("AsksToSave"), ComRef::from_raw(self.handler.load(Relaxed))) {
+            h.cast::<IComponentHandler2>().unwrap().setDirty(1);
         }
         kResultOk
     }
@@ -199,7 +206,7 @@ impl<const KIND: u8> IAudioProcessorTrait for Toy<KIND> {
             "Slow" => while start.elapsed() < Duration::from_millis(3) {},
             "Waits" => std::thread::sleep(Duration::from_millis(3)),
             "Unwritten" if n % 2 == 1 => return kResultOk,
-            "LeaksMemory" => std::mem::forget(vec![1u8; 65536]),
+            "LeaksMemory" => std::mem::forget(std::hint::black_box(vec![1u8; 65536])),
             "Refuses" if n == 1 => return kInternalError,
             _ => {}
         }

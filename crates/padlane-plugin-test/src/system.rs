@@ -1,6 +1,7 @@
 //! What the operating system knows about this process: threads, sockets, memory, CPU time.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 /// Makes sure that plugins in this process don't talk to a running Padlane Host: unless
@@ -13,9 +14,10 @@ pub fn stay_alone() {
     }
 }
 
-/// A path in the temp folder that belongs to this process.
+/// A path in the temp folder that nobody else has: not even another test in this process.
 pub fn temp(name: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("plugin-test-{}-{name}", std::process::id()))
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    std::env::temp_dir().join(format!("plugin-test-{}-{}-{name}", std::process::id(), NEXT.fetch_add(1, Relaxed)))
 }
 
 /// Number of threads of this process.
@@ -104,5 +106,23 @@ pub fn threads_settled(at_most: usize) -> usize {
             return n;
         }
         std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+extern "C" {
+    static kCFRunLoopDefaultMode: *const std::ffi::c_void;
+    fn CFRunLoopRunInMode(mode: *const std::ffi::c_void, seconds: f64, return_after_source: u8) -> i32;
+}
+
+/// Lets the main thread do what plugins have put into its queue, as a DAW does all the time.
+/// Only works when called on the main thread.
+pub fn run_main_queue(time: std::time::Duration) {
+    let end = std::time::Instant::now() + time;
+    while let Some(left) = end.checked_duration_since(std::time::Instant::now()) {
+        // SAFETY: runs the run loop of the calling thread for a short time.
+        unsafe { CFRunLoopRunInMode(kCFRunLoopDefaultMode, left.as_secs_f64(), 0) };
+        // It comes back at once when it has nothing to wait for.
+        std::thread::sleep(std::time::Duration::from_millis(1));
     }
 }

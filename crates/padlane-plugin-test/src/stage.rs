@@ -11,7 +11,7 @@ use std::time::{Duration, Instant as Clock};
 
 use serde_json::{json, Value};
 
-use crate::{err, system, Audio, Block, Host, Instance, Note, Random, Result, Script, Setup, Signal, Transport};
+use crate::{err, system, Audio, Block, Edit, Host, Instance, Note, Random, Result, Script, Setup, Signal, Transport};
 
 /// Block sizes that are tested one by one.
 const SIZES: [usize; 24] =
@@ -274,15 +274,22 @@ impl Watch {
         self.waits += (wall > limit) as u64;
         self.slowest_cpu = self.slowest_cpu.max(cpu);
         self.slowest_wall = self.slowest_wall.max(wall);
+        if self.waits >= 200 && self.waits * 2 > self.blocks {
+            return Err(self.waiting()); // clear enough, and going on would take minutes
+        }
         Ok((0..p.channels().1).all(|c| p.output(c).iter().all(|x| x.is_finite())))
     }
 
     fn finish(&self) -> Result<()> {
         say("fact", &format!("{} blocks, the slowest with {:.3} ms of computing ({:.3} ms on the clock)", self.blocks, self.slowest_cpu * 1e3, self.slowest_wall * 1e3));
         if self.waits > 3 && self.waits * 20 > self.blocks {
-            return Err(err(format!("{} of {} blocks took too long on the clock without computing. Something in process() waits: a lock, a file, a sleep.", self.waits, self.blocks)));
+            return Err(self.waiting());
         }
         Ok(())
+    }
+
+    fn waiting(&self) -> crate::Error {
+        err(format!("{} of {} blocks took too long on the clock without computing. Something in process() waits: a lock, a file, a sleep.", self.waits, self.blocks))
     }
 }
 
@@ -340,7 +347,7 @@ impl Test<'_> {
         let _ = std::fs::remove_file(&path);
         say("fact", &format!("{} parameters, {} new threads, {} new sockets", names.len(), now.saturating_sub(threads), open.saturating_sub(sockets)));
         if now > threads {
-            say("problem", &format!("The scan started {} threads. Start them when the plugin is activated.", now - threads));
+            say("problem", &format!("The scan started {}. Start threads when the plugin is activated.", count(now - threads, "thread")));
         }
         if open > sockets || called {
             say("problem", "The scan opened a connection. Connect when the plugin is activated.");
@@ -351,12 +358,15 @@ impl Test<'_> {
     fn reload(mut self) -> Result<()> {
         let sound = Audio::signal(Signal::Noise, 48000.0, 1024);
         let (mut threads, mut files) = (0, 0);
+        let mut leaving = Duration::ZERO;
         for i in 1..=50 {
             let (host, mut plugin) = self.load()?;
             say("at", &format!("round {i} of 50"));
             plugin.activate(&setup(48000.0, 128))?;
             self.play(&mut plugin, &sound, || 128)?;
+            let start = Clock::now();
             drop(plugin);
+            leaving = leaving.max(start.elapsed());
             drop(host);
             if i == 5 {
                 // The first rounds may set up things that stay for good reasons.
@@ -365,10 +375,15 @@ impl Test<'_> {
         }
         let (more, open) = (system::threads_settled(threads).saturating_sub(threads), system::files().0.saturating_sub(files));
         if more > 0 {
-            say("problem", &format!("{more} threads were left behind in 45 rounds."));
+            say("problem", &format!("{} left behind in 45 rounds.", count(more, "thread")));
         }
         if open > 0 {
-            say("problem", &format!("{open} files or connections were left open in 45 rounds."));
+            say("problem", &format!("{} left open in 45 rounds.", count(open, "file or connection")));
+        }
+        let ms = leaving.as_secs_f64() * 1e3;
+        say("fact", &format!("Removing an instance took at most {ms:.0} ms"));
+        if ms > 50.0 {
+            say("note", &format!("Removing an instance took up to {ms:.0} ms, and the DAW stands still for that time. Long work in the background should ask now and then whether it is still wanted."));
         }
         self.watch.finish()
     }
@@ -496,6 +511,7 @@ impl Test<'_> {
             }
             say("at", &format!("loading the state {what}"));
             let mut b = host.instance_of(self.class)?;
+            let told = b.edits().len();
             b.restore(&state)?;
             let mut lost = Vec::new();
             for (p, was) in b.params().iter().zip(&before).filter(|(p, _)| !p.read_only) {
@@ -517,11 +533,20 @@ impl Test<'_> {
             }
             b.activate(&setup(48000.0, 128))?;
             self.play(&mut b, &sound, || 128).map_err(|e| err(format!("After loading the state: {e}")))?;
+            system::run_main_queue(Duration::from_millis(100));
+            if b.edits()[told..].contains(&Edit::Unsaved) {
+                say("note", &format!("Loaded {what}, the plugin says at once that there is something to save. The DAW then asks to save a set that nobody changed."));
+            }
         }
         drop(kept);
         say("fact", &format!("{} parameters, {} bytes of state", before.len(), state.component.len() + state.controller.len()));
         self.watch.finish()
     }
+}
+
+/// "1 thread", "2 threads".
+fn count(n: usize, what: &str) -> String {
+    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
 }
 
 fn notes_at_start(p: &Instance) -> Vec<Note> {

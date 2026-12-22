@@ -232,6 +232,8 @@ pub enum Edit {
     End(u32),
     /// `restartComponent` with these flags, for example because the latency changed.
     Restart(i32),
+    /// `setDirty`: something changed that is saved with the set but is no parameter.
+    Unsaved,
 }
 
 /// Records every edit, and keeps the values that the next block has to bring back to the plugin.
@@ -251,7 +253,25 @@ impl Handler {
 }
 
 impl Class for Handler {
-    type Interfaces = (IComponentHandler,);
+    type Interfaces = (IComponentHandler, IComponentHandler2);
+}
+
+impl IComponentHandler2Trait for Handler {
+    unsafe fn setDirty(&self, state: TBool) -> tresult {
+        if state != 0 {
+            lock(&self.edits).push(Edit::Unsaved);
+        }
+        kResultOk
+    }
+    unsafe fn requestOpenEditor(&self, _: FIDString) -> tresult {
+        kNotImplemented
+    }
+    unsafe fn startGroupEdit(&self) -> tresult {
+        kResultOk
+    }
+    unsafe fn finishGroupEdit(&self) -> tresult {
+        kResultOk
+    }
 }
 
 impl IComponentHandlerTrait for Handler {
