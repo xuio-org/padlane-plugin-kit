@@ -207,6 +207,18 @@ fn saving_keeps_what_it_does_not_know() {
     assert_eq!(t.save(), before);
 }
 
+/// Older versions wrote the keys in alphabetical order.
+#[test]
+fn a_state_with_sorted_keys_still_loads() {
+    let s = demo();
+    s.load(r#"{"instance":"abc","state":1,"values":{"depth":0.7,"name":"Kick","slot":5,"warp":[1]}}"#).unwrap();
+    let v = s.state().values;
+    assert_eq!((&v["depth"], &v["name"], &v["slot"]), (&Value::Number(0.7), &"Kick".into(), &Value::Int(5)));
+    let saved = s.save();
+    s.load(&saved).unwrap();
+    assert_eq!(s.save(), saved, "the same state always gives the same bytes");
+}
+
 #[test]
 fn waves_go_through_json() {
     let s = demo();

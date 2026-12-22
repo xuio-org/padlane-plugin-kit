@@ -69,10 +69,10 @@ fn playhead(ctx: &Context, slot: f64) -> Moving {
     let (pass, pos) = (t.beats.div_euclid(LOOP), t.beats.rem_euclid(LOOP));
     let per_sec = if t.playing { t.tempo / 60.0 } else { 0.0 };
     let at_ns = ctx.at_ns(0);
-    // In the order of the manifest, which is alphabetical because it was read from JSON.
+    // In the order of the manifest.
     let fields = |pass: f64| {
         let mut fields = Moving::default().fields;
-        fields[..2].copy_from_slice(&[pass, slot]);
+        fields[..2].copy_from_slice(&[slot, pass]);
         fields
     };
     let next = (t.playing && pos >= LOOP - 1.0).then(|| {

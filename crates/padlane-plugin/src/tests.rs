@@ -386,7 +386,7 @@ fn the_demo_plugin_does_what_the_contract_says() {
     assert_eq!((m.running, m.pos, m.per_sec, m.next), (true, 0.5, 2.0, None));
     let m = playhead(7.5, true);
     let next = m.next.unwrap();
-    assert_eq!((m.pos, m.fields[0], next.pos, next.fields[0]), (3.5, 1.0, 0.0, 2.0));
+    assert_eq!((m.pos, m.fields[1], next.pos, next.fields[1]), (3.5, 1.0, 0.0, 2.0));
     assert_eq!(next.at_ns - m.at_ns, 250_000_000);
 }
 

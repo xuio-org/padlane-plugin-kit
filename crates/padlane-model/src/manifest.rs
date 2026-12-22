@@ -557,8 +557,7 @@ impl Manifest {
         if problems.is_empty() { Ok(()) } else { Err(problems) }
     }
 
-    /// Reads and checks a manifest. Names come out in alphabetical order, also those of fields: whoever gives fields
-    /// by position has to know that.
+    /// Reads and checks a manifest. Names keep the order of the text, also those of fields.
     pub fn from_json(json: &str) -> Result<Self, Vec<String>> {
         let j: Json = serde_json::from_str(json).map_err(|e| vec![format!("The manifest is no JSON: {e}.")])?;
         let problems = check::manifest(&j);

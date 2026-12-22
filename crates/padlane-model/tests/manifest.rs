@@ -58,6 +58,17 @@ fn builder_gives_the_same_json() {
     assert_eq!(serde_json::from_str::<Json>(&m.to_json()).unwrap(), serde_json::from_str::<Json>(DEMO).unwrap());
 }
 
+#[test]
+fn names_keep_the_order_of_the_author() {
+    let m = ["b", "a", "c"].iter().fold(Manifest::new("org.example.order", "Order", "1.0.0", Class::Effect), |m, n| m.value(n, Type::Bool));
+    let names = |m: &Manifest| m.values.iter().map(|v| v.0.clone()).collect::<Vec<_>>();
+    let sent = m.to_json();
+    let at = ["b", "a", "c"].map(|n| sent.find(&format!("\"{n}\":")).unwrap());
+    assert!(at.is_sorted(), "{sent}");
+    let read = Manifest::from_json(&sent).unwrap();
+    assert_eq!((names(&read), read.sha()), (names(&m), m.sha()));
+}
+
 /// Each change breaks one rule; the problem must name the place.
 #[test]
 fn refuses_broken_manifests() {
