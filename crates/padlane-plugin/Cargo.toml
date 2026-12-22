@@ -13,3 +13,6 @@ serde_json.workspace = true
 libc.workspace = true
 uuid.workspace = true
 assert_no_alloc.workspace = true
+
+[dev-dependencies]
+libloading.workspace = true

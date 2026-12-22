@@ -1,0 +1,13 @@
+[package]
+name = "gain"
+description = "The smallest plugin: one knob."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+padlane-plugin.workspace = true

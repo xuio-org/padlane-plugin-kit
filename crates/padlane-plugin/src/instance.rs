@@ -121,6 +121,8 @@ struct Behind<P: Plugin> {
 pub type Reply = Box<dyn FnOnce(Result<Value, PluginError>) + Send>;
 
 enum Task {
+    // Sent by `Instance::call`.
+    #[allow(dead_code)]
     Call(String, Value, Reply),
     Stop,
 }
@@ -231,6 +233,7 @@ impl<P: Plugin> Instance<P> {
     }
 
     /// Runs a command of the manifest on the control thread.
+    #[allow(dead_code)] // The link to the outside calls it; until then only the tests do.
     pub fn call(&self, name: &str, args: Value, reply: Reply) {
         let task = Task::Call(name.into(), args, reply);
         let unsent = match &*lock(&self.thread) {

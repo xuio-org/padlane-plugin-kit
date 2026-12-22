@@ -34,6 +34,8 @@ macro_rules! handle {
         pub struct $name {
             pub(crate) core: Arc<Core>,
             pub(crate) id: Id,
+            /// Not every kind of handle asks for it.
+            #[allow(dead_code)]
             pub(crate) param: Option<usize>,
         }
     };

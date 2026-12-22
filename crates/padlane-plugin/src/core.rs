@@ -162,7 +162,7 @@ impl StreamCell {
                 return None;
             }
             let words = std::array::from_fn(|i| self.words[i].load(Acquire));
-            if turn % 2 == 0 && self.turn.load(Acquire) == turn {
+            if turn.is_multiple_of(2) && self.turn.load(Acquire) == turn {
                 return Some(words);
             }
             std::hint::spin_loop();
