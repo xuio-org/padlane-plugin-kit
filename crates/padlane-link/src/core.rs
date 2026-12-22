@@ -703,3 +703,6 @@ fn is_news(old: &Sample, new: &Sample, age: u64) -> bool {
         _ => old != new,
     }
 }
+
+#[cfg(test)]
+mod tests;

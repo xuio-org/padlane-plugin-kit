@@ -118,8 +118,20 @@ impl Seat {
         self.info().label = label;
     }
 
+    pub fn status(&self) -> Status {
+        lock(&self.status).clone()
+    }
+
     pub fn set_status(&self, status: Status) {
         *lock(&self.status) = status;
+    }
+
+    #[cfg(test)]
+    pub fn for_test(id: &str, endpoint: Arc<dyn Endpoint>) -> Arc<Seat> {
+        let manifest = endpoint.store().manifest();
+        let info = Info { label: None, track: None, sample_rate: 48000.0, max_block: 512, offline: false };
+        let (manifest, sha) = (manifest.to_json(), manifest.sha());
+        Arc::new(Seat { id: id.into(), duplicate: false, manifest, sha, endpoint, info: Mutex::new(info), status: Mutex::default() })
     }
 }
 
@@ -291,7 +303,7 @@ impl Instance {
     }
 
     pub fn status(&self) -> Status {
-        lock(&self.seat.status).clone()
+        self.seat.status()
     }
 
     pub fn label(&self) -> Option<String> {
