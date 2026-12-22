@@ -161,7 +161,7 @@ fn a_duplicate_says_so_and_ids_stay() {
     let link = Link::new(host.path());
     let make = || {
         let mut shell = Shell::<Gain>::new().unwrap();
-        shell.instance.padlane.link = Some(link.clone());
+        std::sync::Arc::get_mut(&mut shell.instance.padlane).unwrap().link = Some(link.clone());
         shell
     };
     let mut hello = || {

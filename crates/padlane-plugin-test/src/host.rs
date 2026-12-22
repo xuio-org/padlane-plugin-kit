@@ -36,7 +36,7 @@ extern "C" {
 
 /// The loaded code. It is unloaded when the last instance and the host are gone.
 /// For a plugin inside this program, `code` and `bundle` are null; for a library without a bundle, `bundle` is null.
-struct Module {
+pub(crate) struct Module {
     code: *mut c_void,
     bundle: *const c_void,
     factory: Option<ComPtr<IPluginFactory>>,
@@ -372,6 +372,13 @@ pub struct Instance {
 unsafe impl Send for Instance {}
 
 impl Instance {
+    pub(crate) fn controller(&self) -> Option<&ComPtr<IEditController>> {
+        self.controller.as_ref()
+    }
+    pub(crate) fn module(&self) -> Arc<Module> {
+        self._module.clone()
+    }
+
     fn new(module: Arc<Module>, info: &ClassInfo) -> Result<Instance> {
         let name = &info.name;
         // SAFETY: all calls follow the order of the VST3 workflow; every pointer comes from the plugin's own

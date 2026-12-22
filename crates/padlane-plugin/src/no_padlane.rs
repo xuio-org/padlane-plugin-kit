@@ -14,6 +14,10 @@ impl Padlane {
     pub fn set_rate(&self, _rate: Rate) {}
     pub fn set_track(&self, _now: Track) {}
     pub fn loaded(&self) {}
+    #[cfg(feature = "window")]
+    pub fn connection(&self) -> Option<crate::window::Connection> {
+        None
+    }
 }
 
 #[derive(Default)]

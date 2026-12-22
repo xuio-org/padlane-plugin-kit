@@ -26,6 +26,8 @@
 //! A plugin built with the link would connect to a running Padlane Host. Call [`stay_alone`] first in a test
 //! (the tool does it by itself).
 
+#![allow(unexpected_cfgs)] // from the macros of `objc`
+
 mod audio;
 mod com;
 pub mod endurance;
@@ -35,6 +37,7 @@ mod run;
 mod script;
 pub mod stage;
 mod system;
+pub mod window;
 
 pub use audio::{compare_onsets, null_test, onsets, Audio, Difference, Null, Random, Signal};
 pub use com::Edit;
@@ -42,7 +45,7 @@ pub use host::{Block, ClassInfo, Host, Instance, Note, Param, Setup, State, INFI
 pub use render::{Compared, Render, Rendered};
 pub use run::{run, Run};
 pub use script::{Action, Script, Step, Transport};
-pub use system::stay_alone;
+pub use system::{run_main_queue, stay_alone};
 
 /// A sentence that says what went wrong.
 #[derive(Debug, Clone, PartialEq)]

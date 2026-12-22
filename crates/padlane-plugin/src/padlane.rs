@@ -4,6 +4,8 @@ use crate::core::{lock, Core, Moving, MAX_FIELDS};
 use crate::instance::{Inner, Rate};
 use crate::plugin::Plugin;
 use crate::track::Track;
+#[cfg(feature = "window")]
+use crate::window::Connection;
 use padlane_link::{Anchor, Endpoint, Instance, Level, Link, Next, Sample, Sender};
 use padlane_model::{Field, PluginError, Store, StreamKind, Type, Value};
 use std::sync::{Arc, Mutex};
@@ -56,6 +58,19 @@ impl Padlane {
 
     pub fn set_track(&self, now: Track) {
         self.tell(|i| i.set_track(track(now)));
+    }
+
+    /// What the window shows about the connection.
+    #[cfg(feature = "window")]
+    pub fn connection(&self) -> Option<Connection> {
+        use padlane_link::Status;
+        Some(match lock(&self.joined).as_ref().map(Instance::status) {
+            None => Connection { good: false, what: "Not switched on", why: String::new() },
+            Some(Status::Off) => Connection { good: false, what: "Padlane isn't running", why: String::new() },
+            Some(Status::Waiting(why)) => Connection { good: false, what: "Waiting for approval in Padlane Host", why },
+            Some(Status::Active) => Connection { good: true, what: "Connected to Padlane", why: String::new() },
+            Some(Status::Refused(why)) => Connection { good: false, what: "Padlane doesn't accept this plugin", why },
+        })
     }
 
     /// A state was loaded.

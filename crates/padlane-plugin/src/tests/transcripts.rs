@@ -88,7 +88,7 @@ struct Room {
 impl Room {
     fn add(&mut self, who: &str, track: Option<&str>, before: impl FnOnce(&Shell<Demo>)) {
         let mut shell = Shell::<Demo>::new().unwrap();
-        shell.instance.padlane.link = Some(self.link.clone());
+        Arc::get_mut(&mut shell.instance.padlane).unwrap().link = Some(self.link.clone());
         if let Some(name) = track {
             let info = vst3::ComWrapper::new(TrackInfo { name: name.to_string(), index: 0, colour: Some(0xffff0000) });
             unsafe { shell.setChannelContextInfos(info.as_com_ref().unwrap().as_ptr()) };

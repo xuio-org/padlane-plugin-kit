@@ -9,6 +9,8 @@ use crate::instance::{Instance, Rate, Side};
 use crate::plugin::{Note, Plugin};
 use crate::text::{copy_cstring, copy_wstring};
 use crate::transport::HostTime;
+#[cfg(feature = "window")]
+use crate::{view::View, window::Hands};
 use padlane_model::{Class as Kind, Edit, LiveEdit};
 use std::ffi::c_void;
 use std::marker::PhantomData;
@@ -515,8 +517,21 @@ impl<P: Plugin> IEditControllerTrait for Shell<P> {
             kResultOk
         })
     }
+    #[cfg(not(feature = "window"))]
     unsafe fn createView(&self, _name: FIDString) -> *mut IPlugView {
         null_mut() // Live shows its own controls
+    }
+    #[cfg(feature = "window")]
+    unsafe fn createView(&self, name: FIDString) -> *mut IPlugView {
+        if name.is_null() || std::ffi::CStr::from_ptr(name) != std::ffi::CStr::from_ptr(ViewType::kEditor) {
+            return null_mut();
+        }
+        ffi(null_mut(), || {
+            let (padlane, live) = (self.instance.padlane.clone(), self.live.clone());
+            let hands = Hands::new(self.instance.core.clone(), move || padlane.connection(), move || live.tell());
+            let view = View::new(crate::window::Window::standard(), hands);
+            ComWrapper::new(view).to_com_ptr::<IPlugView>().map_or(null_mut(), ComPtr::into_raw)
+        })
     }
 }
 

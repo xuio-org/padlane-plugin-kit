@@ -1,0 +1,15 @@
+[package]
+name = "padlane-plugin-ui"
+description = "egui inside the window that a DAW gives a plugin. macOS only."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+egui = { version = "0.31", default-features = false, features = ["default_fonts"] }
+# Copies with fixes for DAWs on the Mac, see PATCHES.md in each.
+baseview = { path = "../../vendor/baseview", features = ["opengl"] }
+egui-baseview = { path = "../../vendor/egui-baseview" }
+raw-window-handle = "0.5"
+objc = "0.2"

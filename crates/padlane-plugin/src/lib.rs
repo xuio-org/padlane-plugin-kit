@@ -16,8 +16,13 @@ pub mod shared;
 mod text;
 pub mod track;
 pub mod transport;
+#[cfg(feature = "window")]
+#[allow(non_snake_case)]
+mod view;
 #[allow(non_snake_case, clippy::missing_safety_doc, clippy::unnecessary_cast)]
 pub mod vst;
+#[cfg(feature = "window")]
+pub mod window;
 pub mod worker;
 
 pub use crate::core::{Moving, Next};

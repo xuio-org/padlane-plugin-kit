@@ -7,13 +7,16 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-default = ["padlane"]
+default = ["padlane", "window"]
 ## The plugin connects to Padlane Host by itself.
 padlane = ["dep:padlane-link"]
+## The plugin has a window. Without it Live shows only its own controls.
+window = ["dep:padlane-plugin-ui"]
 
 [dependencies]
 padlane-model.workspace = true
 padlane-link = { workspace = true, optional = true }
+padlane-plugin-ui = { workspace = true, optional = true }
 vst3.workspace = true
 serde_json.workspace = true
 libc.workspace = true

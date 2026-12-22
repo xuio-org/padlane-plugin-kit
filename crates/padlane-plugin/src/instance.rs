@@ -135,14 +135,14 @@ pub struct Instance<P: Plugin> {
     rate: Mutex<Rate>,
     /// Dropping the sender ends the thread.
     thread: Mutex<Option<(mpsc::Sender<()>, JoinHandle<()>)>>,
-    pub padlane: Padlane,
+    pub padlane: Arc<Padlane>,
 }
 
 impl<P: Plugin> Instance<P> {
     pub fn new(core: Arc<Core>, tell_live: Box<dyn Fn() + Send + Sync>) -> Self {
         let inner = Arc::new(Inner { core: core.clone(), behind: Mutex::new(None), tell_live, post: Post::default() });
         let rate = Mutex::new(Rate { sample_rate: 44100.0, max_block: 1024, offline: false });
-        Instance { core, side: Mutex::new(None), inner, rate, thread: Mutex::new(None), padlane: Padlane::default() }
+        Instance { core, side: Mutex::new(None), inner, rate, thread: Mutex::new(None), padlane: Arc::default() }
     }
 
     /// The host says how it wants the sound. It counts from the next [`activate`](Self::activate).

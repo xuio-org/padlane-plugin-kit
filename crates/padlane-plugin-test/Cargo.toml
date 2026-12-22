@@ -12,6 +12,7 @@ vst3.workspace = true
 serde_json.workspace = true
 hound.workspace = true
 libc.workspace = true
+objc = "0.2"
 
 [[bin]]
 name = "plugin-test"
@@ -23,3 +24,8 @@ path = "src/main.rs"
 name = "broken"
 path = "tests/broken/plugin.rs"
 crate-type = ["cdylib"]
+
+# Windows need the main thread, which the usual test harness doesn't give.
+[[test]]
+name = "window"
+harness = false

@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/*", "examples/*"]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +13,7 @@ publish = false
 padlane-model = { path = "crates/padlane-model" }
 padlane-link = { path = "crates/padlane-link" }
 padlane-plugin = { path = "crates/padlane-plugin" }
+padlane-plugin-ui = { path = "crates/padlane-plugin-ui" }
 vst3 = "0.3"
 # Keeps the order of keys: people read values and commands in the order the author wrote them.
 serde_json = { version = "1", features = ["preserve_order"] }
