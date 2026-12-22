@@ -437,6 +437,8 @@ pub struct Core {
     log: Mutex<VecDeque<LogLine>>,
     track: Mutex<Track>,
     instance: Mutex<String>,
+    /// It was active once: from then on Padlane may know it by its id.
+    pub was_active: AtomicBool,
 }
 
 impl Core {
@@ -508,6 +510,7 @@ impl Core {
             log: Mutex::default(),
             track: Mutex::default(),
             instance: Mutex::new(claim_instance_id(None, None)),
+            was_active: AtomicBool::new(false),
             store: store.clone(),
         }))
     }
@@ -616,16 +619,20 @@ impl Core {
     }
 
     pub fn save(&self) -> String {
-        self.store.set_extra("instanceId", self.instance().into());
+        self.store.set_extra("instance", self.instance().into());
         self.store.save()
     }
 
     pub fn load(&self, saved: &str) -> Result<(), PluginError> {
         self.store.load(saved)?;
-        let want = self.store.extra("instanceId").and_then(|v| v.as_str().map(String::from));
         let mut instance = lock(&self.instance);
-        let id = claim_instance_id(Some(&instance), want.as_deref().or(Some(&instance)));
-        *instance = id;
+        // Later it keeps its id, even if the state came from another instance.
+        if !self.was_active.load(Acquire) {
+            let want = self.store.extra("instance").and_then(|v| v.as_str().map(String::from));
+            let id = claim_instance_id(Some(&instance), want.as_deref().or(Some(&instance)));
+            *instance = id;
+        }
+        self.store.set_extra("instance", instance.clone().into());
         Ok(())
     }
 

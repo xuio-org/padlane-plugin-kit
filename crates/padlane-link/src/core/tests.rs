@@ -255,10 +255,10 @@ fn what_is_too_long_for_one_line() {
     assert_ne!(&parts[0]["base"], rev);
     assert_eq!(parts.iter().map(|p| p["set"].as_object().unwrap().len()).sum::<usize>(), 80);
     // A whole state can't, and the subscription goes on as if nobody had asked.
+    t.demo.store.set(t.id("depth"), 0.9);
     for op in ["get_state", "subscribe"] {
         assert_eq!(answers(&t.ask(json!({"op": op, "id": 2}))), [(2, "too_large")]);
     }
-    t.demo.store.set(t.id("depth"), 0.9);
     let next = t.run(SEC);
     assert_eq!((next.len(), &next[0].1["base"], &next[0].1["set"]), (1, rev, &json!({"depth": 0.9})));
 }

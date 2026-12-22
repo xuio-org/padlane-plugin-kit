@@ -166,6 +166,7 @@ impl<P: Plugin> Instance<P> {
 
     /// Switches the sound on. The first time, or after a change of the sample rate, the author's code builds here.
     pub fn activate(&self) {
+        self.core.was_active.store(true, Release);
         let mut rate = self.rate();
         rate.max_block = rate.max_block.clamp(1, 1 << 16);
         let mut behind = lock(&self.inner.behind);

@@ -149,6 +149,21 @@ fn parameters_move_exactly_and_the_state_comes_back() {
     unsafe { assert_eq!(copy.getParamNormalized(param_id("gain")), 1.0) };
 }
 
+#[test]
+fn the_id_is_the_saved_one_until_the_first_activation() {
+    let [saved, other] = [0, 1].map(|_| Shell::<Gain>::new().unwrap().instance.core.save()); // both are gone again
+    let id = |saved: &str| serde_json::from_str::<serde_json::Value>(saved).unwrap()["instance"].as_str().unwrap().to_string();
+    let shell = Shell::<Gain>::new().unwrap();
+    let core = &shell.instance.core;
+    core.load(&saved).unwrap();
+    assert_eq!(core.instance(), id(&saved));
+    start(&shell, 48000.0, 64, false);
+    // A preset, or an undo in Live.
+    core.load(&other).unwrap();
+    assert_ne!(id(&saved), id(&other));
+    assert_eq!((core.instance(), id(&core.save())), (id(&saved), id(&saved)));
+}
+
 /// Answers how often its hold was pressed and let go, instead of sound.
 struct Held(Hold, crate::Event);
 impl Plugin for Held {
