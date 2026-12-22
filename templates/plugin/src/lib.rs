@@ -82,11 +82,26 @@ export_vst3!(MyGain);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use padlane_plugin_test::{Host, Render, Script};
 
     /// A mistake in the manifest would only show as a plugin that Live can't open.
     #[test]
     fn the_manifest_is_right() {
         assert_eq!(MyGain::manifest().validate(), Ok(()));
+    }
+
+    /// Plays half a second at half the gain. If `new` asks for a name that the manifest doesn't have, the plugin lets
+    /// the sound pass unchanged: Live wouldn't say anything, but this test does.
+    #[test]
+    fn the_gain_changes_the_sound() {
+        let script = r#"{"steps": [{"at": 0, "do": "param", "name": "Gain", "value": 0.5}]}"#;
+        let how = Render { script: Some(Script::parse(script).unwrap()), ..Default::default() };
+        let input = padlane_plugin_test::Audio { sample_rate: 48000.0, channels: vec![vec![0.8; 24000]; 2] };
+        let output = Host::inside(GetPluginFactory).unwrap().render(&how, Some(&input)).unwrap().audio;
+        for channel in output.channels {
+            let last = channel[23999];
+            assert!((last - 0.4).abs() < 0.001, "{last} instead of 0.4");
+        }
     }
 
     /// build.sh writes the name and the id into the bundle.

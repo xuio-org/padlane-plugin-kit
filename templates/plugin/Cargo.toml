@@ -13,6 +13,10 @@ crate-type = ["cdylib"]
 # Where the kit is. Change the path when you copy this folder to another place.
 padlane-plugin = { path = "../../crates/padlane-plugin" }
 
+[dev-dependencies]
+# Plays the plugin in `cargo test`. The same path as above.
+padlane-plugin-test = { path = "../../crates/padlane-plugin-test" }
+
 [profile.release]
 codegen-units = 1
 lto = "thin"

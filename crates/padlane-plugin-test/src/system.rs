@@ -5,13 +5,16 @@ use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 /// Makes sure that plugins in this process don't talk to a running Padlane Host: unless
-/// `PADLANE_PLUGINS_SOCK` is set already, it gets a path that doesn't exist.
+/// `PADLANE_PLUGINS_SOCK` is set already, it gets a path that doesn't exist. Only the first call does something.
 ///
-/// Call it before other threads run, because it changes the environment.
+/// [`crate::Host::load`] and [`crate::Host::inside`] call it.
 pub fn stay_alone() {
-    if std::env::var_os("PADLANE_PLUGINS_SOCK").is_none() {
-        std::env::set_var("PADLANE_PLUGINS_SOCK", temp("none.sock"));
-    }
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        if std::env::var_os("PADLANE_PLUGINS_SOCK").is_none() {
+            std::env::set_var("PADLANE_PLUGINS_SOCK", temp("none.sock"));
+        }
+    });
 }
 
 /// A path in the temp folder that nobody else has: not even another test in this process.

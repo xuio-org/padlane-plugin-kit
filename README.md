@@ -11,6 +11,40 @@ Write VST3 plugins for macOS in Rust and control them from Padlane. Work in prog
 
 To write a plugin, copy `templates/plugin` and read its `README.md`. `examples/gain` is the smallest one, `examples/demo` has one of everything.
 
+## Test a plugin without a DAW
+
+`padlane-plugin-test` loads any VST3 plugin for macOS, plays through it and checks the result. It never talks to a running Padlane Host.
+
+    cargo run --release -p padlane-plugin-test -- stage "path/to/My Gain.vst3"
+
+| Command | What it does |
+|---|---|
+| `info <plugin>` | lists plugins, parameters, latency and tail |
+| `render <plugin> --out out.wav` | plays a sound (`--in`) and a script (`--script`) through it, faster than real time |
+| `null a.wav b.wav` | are two sounds the same? Says where they differ first, and by how much |
+| `onsets a.wav` | finds where clicks and drum hits begin |
+| `compare <plugin>` | renders the same with blocks of 64, 128 and 512 samples: every hit must stay in its place |
+| `endurance <plugin>` | 8 instances in real time for a minute: CPU, memory, late blocks |
+| `stage <plugin>` | what a plugin must survive: 50 loads, every block size, four sample rates, NaN, random parameters, saving |
+
+`plugin-test --help` lists the options. `--json` gives an answer for machines. The exit code is 0 if everything passed, 1 if something failed, 2 if it couldn't be tested. `stage` also gives notes: things that may be intended. With `--strict` they are failures.
+
+A script says what happens at which beat. `at` counts from the start of the script and runs on while the transport is stopped:
+
+    {"bpm": 120, "beats": 16, "steps": [
+      {"at": 0,   "do": "param", "name": "Gain", "value": 0.5},
+      {"at": 2,   "do": "trigger", "name": "Duck"},
+      {"at": 3.5, "do": "hold", "name": "Mute", "for": 0.75},
+      {"at": 4,   "do": "tempo", "bpm": 140},
+      {"at": 5,   "do": "loop", "from": 4, "to": 8},
+      {"at": 10,  "do": "loop", "off": true},
+      {"at": 11,  "do": "seek", "to": 2},
+      {"at": 12,  "do": "stop"},
+      {"at": 13,  "do": "play"}
+    ]}
+
+The full format is at the top of `crates/padlane-plugin-test/src/script.rs`. In a plugin's own tests, use the library: `Host::inside(GetPluginFactory)` plays the plugin without a bundle, as the test in `templates/plugin` shows.
+
 `contract/` holds the rules between a plugin and Padlane Host, with test conversations that both sides replay.
 
 Licence: MIT or Apache-2.0, as you like.

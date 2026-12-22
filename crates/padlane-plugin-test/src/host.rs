@@ -14,7 +14,7 @@ use vst3::Steinberg::*;
 use vst3::{ComPtr, ComWrapper, Interface};
 
 use crate::com::{narrow, wide, App, Attributes, Edit, Events, Handler, ParamChanges, Stream};
-use crate::{err, Result};
+use crate::{err, system, Result};
 
 /// What [`Instance::tail`] says when the sound never ends by itself.
 pub const INFINITE_TAIL: u32 = kInfiniteTail;
@@ -35,6 +35,7 @@ extern "C" {
 }
 
 /// The loaded code. It is unloaded when the last instance and the host are gone.
+/// For a plugin inside this program, `code` and `bundle` are null.
 struct Module {
     code: *mut c_void,
     bundle: *const c_void,
@@ -49,6 +50,9 @@ unsafe impl Sync for Module {}
 impl Drop for Module {
     fn drop(&mut self) {
         self.factory = None;
+        if self.code.is_null() {
+            return;
+        }
         // SAFETY: nothing of the plugin is in use any more: every instance holds this module alive.
         unsafe {
             if let Some(exit) = symbol::<extern "C" fn() -> bool>(self.code, &["bundleExit", "BundleExit"]) {
@@ -94,6 +98,7 @@ pub struct Host {
 impl Host {
     /// Loads a `.vst3` bundle and reads which plugins are in it. No instance is made yet.
     pub fn load(path: impl AsRef<Path>) -> Result<Host> {
+        system::stay_alone();
         let path = path.as_ref();
         let shown = path.display();
         let full = path.canonicalize().map_err(|e| err(format!("Can't find {shown}: {e}.")))?;
@@ -143,7 +148,24 @@ impl Host {
         }
     }
 
-    /// The bundle's path.
+    /// The plugin that is part of this program, without building a bundle: for the tests in a plugin's own crate.
+    ///
+    /// Give it the function `GetPluginFactory` that `export_vst3!` makes:
+    /// `Host::inside(GetPluginFactory)`. It must return a VST3 plugin factory or null, as that function does.
+    pub fn inside(factory: extern "system" fn() -> *mut c_void) -> Result<Host> {
+        system::stay_alone();
+        // SAFETY: the function is an entry point of a VST3 plugin (see above), so this is a factory that we own.
+        let factory = unsafe { ComPtr::from_raw(factory() as *mut IPluginFactory) }.ok_or_else(|| err("GetPluginFactory gave no plugin factory."))?;
+        // SAFETY: a valid factory.
+        let classes = unsafe { read_classes(&factory) };
+        if classes.is_empty() {
+            return Err(err("There is no audio plugin in this program."));
+        }
+        let module = Module { code: ptr::null_mut(), bundle: ptr::null(), factory: Some(factory) };
+        Ok(Host { module: Arc::new(module), path: PathBuf::new(), classes })
+    }
+
+    /// The bundle's path. Empty for [`Host::inside`].
     pub fn path(&self) -> &Path {
         &self.path
     }

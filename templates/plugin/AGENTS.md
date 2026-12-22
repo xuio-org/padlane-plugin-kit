@@ -4,7 +4,8 @@ A VST3 plugin for macOS in Rust, built with `padlane-plugin`. All of it is in `s
 
 ## Commands
 
-- `cargo test` checks the manifest and that `build.sh` has the same name and id. Run it after every change.
+- `cargo test` checks the manifest, plays a sound through the plugin, and checks that `build.sh` has the same name
+  and id. Run it after every change. When you change what the plugin does to the sound, change that test with it.
 - `./build.sh` makes `target/bundle/<NAME>.vst3`. `--universal` builds for Intel Macs too.
 - `./build.sh --install` copies it to Live's plugin folder. Ask the person before you run it.
 - Live must be restarted to load a new build. Don't quit Live yourself: ask the person.
