@@ -121,6 +121,8 @@ fn changes_from_padlane(library: &Library, host: &mut padlane_link::transcript::
     plugin.start(48_000.0, 64);
     let id = |plugin: &Loaded| serde_json::from_slice::<Json>(&plugin.save()).unwrap()["instance"].clone();
     let (new, old) = (id(&plugin), id(old));
+    // Padlane Host never speaks to an instance before its hello. The old one came first.
+    while host::next(host, "hello")["instance"] != new {}
     for who in [&new, &old] {
         host.send(&json!({"op": "welcome", "instance": who, "host": "test", "status": "active", "why": null})).unwrap();
     }
