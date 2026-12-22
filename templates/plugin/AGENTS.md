@@ -56,6 +56,21 @@ Live asks to save after every playback.
   with an event. Switching the plugin off waits for a running command.
 - Work in a `Worker` that can take longer than about 50 ms asks `clip.cancelled()` between chunks and returns early.
 
+## The window
+
+- Without any code the plugin has a small window with its name and the connection to Padlane.
+- For your own, write `fn window(setup: &Setup) -> Window` in `impl Plugin`, as in the bigger example below. It gets
+  the handles by name, as `new` does, and draws with `egui` (`padlane_plugin::window::egui`).
+- `window::slider`, `switch`, `choice`, `button` (a trigger) and `hold` show a handle and change it. Live records
+  that and can undo it. `window::connection(ui)` shows the connection to Padlane.
+- For a control that you paint yourself, call `window::change(&response, &handle, new)` when somebody moved it. Don't
+  use `h.set(..)` in the window.
+- Everything in it runs on Live's main thread, up to 30 times a second: no files, no waiting, no long calculations.
+- A window has one size, unless you add `.resizable(smallest, largest)`.
+- Look at it without Live: `./build.sh`, then in the folder of the kit
+  `cargo run -p padlane-plugin-test -- picture <path to the .vst3> window.png`, and again with `--dark`.
+- A plugin without any window: `default-features = false, features = ["padlane"]` for `padlane-plugin` in `Cargo.toml`.
+
 ## Rules for the manifest
 
 - Don't change the plugin id or the name of a value, trigger or hold once songs are saved with them. Live's
@@ -69,18 +84,18 @@ Live asks to save after every playback.
 
 - Stereo in and out only. Mono and surround tracks are refused, side chains don't exist.
 - An instrument gets notes (`ctx.notes()`), but no pitch bend and no controllers.
-- No plugin window.
 - A trigger acts when its parameter goes up, not when it comes down. A controller button mapped as a toggle in Live
   may fire only every second press (not measured yet). Map it as a momentary button.
 
 ## A bigger example
 
 An instrument that clicks on a pattern of steps and on every note. It uses a list that a command changes, a switch,
-a choice, an event, and the song position.
+a choice, an event, the song position, and a window of its own.
 
 ```rust
 use padlane_plugin::model::{Class, Code, Command, CommandClass, Event as EventDef, Manifest, PluginError, Type, Value};
 use padlane_plugin::shared::Shared;
+use padlane_plugin::window::{self, Window};
 use padlane_plugin::{Audio, Choice, Context, Control, Data, Event, Grid, Plugin, Setup, Switch};
 
 const STEPS: usize = 16;
@@ -156,6 +171,16 @@ impl Plugin for Clicker {
             audio.left[i] = s;
             audio.right[i] = s;
         }
+    }
+
+    fn window(setup: &Setup) -> Window {
+        let (on, sound) = (setup.switch("on"), setup.choice("sound"));
+        Window::new([260.0, 130.0], move |ui| {
+            ui.heading("Clicker");
+            window::switch(ui, &on, "On");
+            window::choice(ui, &sound, "Sound");
+            window::connection(ui);
+        })
     }
 }
 

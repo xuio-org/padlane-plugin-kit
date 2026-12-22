@@ -15,7 +15,8 @@
 //!
 //! The controls here change values so that Live records them and can undo them. Everything else is plain [`egui`]:
 //! paint what you like, and give the values that it changes to [`change`]. The handles read them (`depth.get()`).
-//! `set` of a handle is not for the window: use the controls or [`change`].
+//! Don't use `set` of a handle here: that is a change by the plugin itself, so `Control::changed` isn't called, and
+//! a drag would be many steps to undo.
 use crate::core::Core;
 use crate::handles::{Choice, Hold, Number, Plain, Switch, Trigger};
 use padlane_model::{Gesture, Id, Type, Value};

@@ -7,9 +7,14 @@ Write VST3 plugins for macOS in Rust and control them from Padlane. Work in prog
 | `padlane-model` | values, manifest, state |
 | `padlane-link` | connection to Padlane Host |
 | `padlane-plugin` | VST3 shell, parameters, bar clock, hand-over to the audio thread |
+| `padlane-plugin-ui` | the window of a plugin, with `egui` |
 | `padlane-plugin-test` | test host |
 
 To write a plugin, copy `templates/plugin` and read its `README.md`. `examples/gain` is the smallest one, `examples/demo` has one of everything.
+
+## Code from others
+
+The kit is MIT OR Apache-2.0. `vendor` has changed copies of two libraries for the window: `baseview` (MIT OR Apache-2.0) and `egui-baseview` (MIT). Their licences are in their folders, and `PATCHES.md` there says where they come from and what is different.
 
 ## Test a plugin without a DAW
 
@@ -26,6 +31,7 @@ To write a plugin, copy `templates/plugin` and read its `README.md`. `examples/g
 | `compare <plugin>` | renders the same with blocks of 64, 128 and 512 samples: every hit must stay in its place |
 | `endurance <plugin>` | 8 instances in real time for a minute: CPU, memory, late blocks |
 | `stage <plugin>` | what a plugin must survive: 50 loads, every block size, four sample rates, NaN, random parameters, saving, Padlane Host coming and going |
+| `picture <plugin> out.png` | what the window of the plugin looks like, light or dark (`--dark`), without showing it |
 | `run <plugin>` | keeps it running until Ctrl-C, to control it through the link: set `PADLANE_PLUGINS_SOCK`, or `--real-host` for the Padlane Host on this Mac |
 
 `plugin-test --help` lists the options. `--json` gives an answer for machines. The exit code is 0 if everything passed, 1 if something failed, 2 if it couldn't be tested. `stage` also gives notes: things that may be intended. With `--strict` they are failures.

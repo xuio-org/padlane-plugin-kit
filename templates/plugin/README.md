@@ -24,8 +24,11 @@ Change the name and the id in three places: `Cargo.toml` (name), `src/lib.rs` (`
 
 The plugin connects to Padlane by itself and waits until somebody approves it in Padlane Host.
 
+## The window
+
+The plugin has a small window with its name and the connection to Padlane. `AGENTS.md` says how to make your own.
+
 ## What does not work yet
 
-- There is no plugin window. Live shows the parameters in the device.
 - The signature is only good for your own Mac. To give the plugin to others, sign it with an Apple Developer ID
   and have it notarized.
