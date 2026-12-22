@@ -118,3 +118,33 @@ fn arguments_are_checked() {
     assert_eq!(paint(json!({"slice": 1})), Err(Code::BadArgs));
     assert_eq!(paint(json!({"steps": [], "slice": 1, "more": 1})), Err(Code::BadArgs));
 }
+
+#[test]
+fn two_names_with_the_same_parameter_id_are_found() {
+    assert_eq!(param_id("a"), 0xe40c_292c & 0x7fff_ffff, "FNV-1a as published");
+    let m = |automate: bool| {
+        let v = Type::Bool.value();
+        let press = Press::new().automate();
+        Manifest::new("org.example.x", "X", "1.0.0", Class::Effect).value("zvrcyw", if automate { v.automate() } else { v }).trigger("fkmezp", press)
+    };
+    let why = "fkmezp: zvrcyw would get the same parameter id in Live. Rename one of them.";
+    assert_eq!(m(true).validate(), Err(vec![why.into()]));
+    assert_eq!(m(false).validate(), Ok(()), "only parameters have an id");
+}
+
+#[test]
+fn answers_and_events_are_checked() {
+    let m = Manifest::from_json(DEMO).unwrap();
+    let code = |r: Result<Value, PluginError>| r.map_err(|e| e.code);
+    let paint = m.find_command("paint").unwrap();
+    let changed = Value::object([("changed", 3)]);
+    assert_eq!(code(paint.check_reply(&changed)), Ok(changed));
+    assert_eq!(code(paint.check_reply(&Value::Null)), Ok(Value::from_json(&json!({}))), "no data");
+    assert_eq!(code(paint.check_reply(&Value::object([("changed", "three")]))), Err(Code::BadArgs));
+    assert_eq!(code(paint.check_reply(&Value::object([("painted", 3)]))), Err(Code::BadArgs));
+    assert_eq!(code(paint.check_reply(&Value::from_json(&json!(3)))), Err(Code::BadArgs));
+    let rolled = m.find_event("rolled").unwrap();
+    assert!(rolled.check(&Value::object([("index", 1)])).is_ok());
+    assert_eq!(code(rolled.check(&Value::object([("index", "one")]))), Err(Code::BadArgs));
+    assert_eq!(code(rolled.check(&Value::object([("nope", 1)]))), Err(Code::BadArgs));
+}

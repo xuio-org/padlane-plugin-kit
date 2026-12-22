@@ -371,3 +371,29 @@ fn audio_against_control() {
         assert!(pressed.load(SeqCst) > 100);
     });
 }
+
+#[test]
+fn the_connection_is_woken_by_changes_on_the_control_side() {
+    let s = demo();
+    let woken = Arc::new(AtomicU64::new(0));
+    let w = woken.clone();
+    s.set_wake(Some(Arc::new(move || drop(w.fetch_add(1, SeqCst)))));
+    let told = |what: &str, change: &dyn Fn()| {
+        let before = woken.load(SeqCst);
+        change();
+        assert!(woken.load(SeqCst) > before, "{what}");
+    };
+    let fill = s.id("fill").unwrap();
+    told("set", &|| drop(s.set_many(&values(json!({"depth": 0.7})), Gesture::Whole).unwrap()));
+    told("put", &|| drop(s.put(s.id("name").unwrap(), "x").unwrap()));
+    told("hold", &|| drop(s.hold(fill, "a", true).unwrap()));
+    told("release", &|| s.release_all_remote());
+    let saved = s.save();
+    told("load", &|| s.load(&saved).unwrap());
+    let before = woken.load(SeqCst);
+    s.set(s.id("depth").unwrap(), 0.2);
+    assert_eq!(woken.load(SeqCst), before, "the audio thread never wakes anybody");
+    s.set_wake(None);
+    s.put(s.id("name").unwrap(), "y").unwrap();
+    assert_eq!(woken.load(SeqCst), before);
+}

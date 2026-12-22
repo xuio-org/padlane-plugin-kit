@@ -13,7 +13,7 @@ mod store;
 mod value;
 
 pub use error::{Code, PluginError};
-pub use manifest::{Class, Command, CommandClass, Event, Field, Manifest, Press, Range, Stream, StreamKind, Type, Unit, ValueDef};
+pub use manifest::{param_id, Class, Command, CommandClass, Event, Field, Manifest, Press, Range, Stream, StreamKind, Type, Unit, ValueDef};
 pub use store::{Cursor, Delta, Edit, Gesture, Id, LiveEdit, Origin, State, Store};
 pub use value::{Fit, Value, Wave};
 

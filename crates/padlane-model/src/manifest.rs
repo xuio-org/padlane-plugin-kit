@@ -4,6 +4,11 @@ use serde_json::{Map, Value as Json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
+/// The id of a parameter in Live, made from its name. So the order in the manifest may change, the name may not.
+pub fn param_id(name: &str) -> u32 {
+    name.bytes().fold(0x811c_9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193)) & 0x7fff_ffff
+}
+
 /// Limits and display of an `int` or `number`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Range {
@@ -527,6 +532,14 @@ impl Manifest {
         twice("commands", &self.commands, &mut problems);
         twice("events", &self.events, &mut problems);
         twice("streams", &self.streams, &mut problems);
+        let values = self.values.iter().filter(|(_, v)| v.automate).map(|(n, _)| n);
+        let presses = self.triggers.iter().chain(&self.holds).filter(|(_, p)| p.automate).map(|(n, _)| n);
+        let mut ids = BTreeMap::new();
+        for name in values.chain(presses) {
+            if let Some(other) = ids.insert(param_id(name), name).filter(|other| *other != name) {
+                problems.push(format!("{name}: {other} would get the same parameter id in Live. Rename one of them."));
+            }
+        }
         for (name, c) in &self.commands {
             twice(&format!("commands.{name}.args"), &c.args, &mut problems);
             twice(&format!("commands.{name}.reply"), &c.reply, &mut problems);
