@@ -638,6 +638,18 @@ impl Store {
         self.done();
     }
 
+    /// Forgets the presses from outside Live that the audio thread hasn't looked at yet. When offline rendering
+    /// starts: a tap just before must not end up in the file. Live's own automation doesn't come this way.
+    pub fn forget_presses(&self) {
+        for s in &self.slots {
+            match s.kind {
+                Kind::Trigger => s.count.store(0, Release),
+                Kind::Hold => s.presses.store(0, Release),
+                _ => {}
+            }
+        }
+    }
+
     fn count_holder(&self, id: Id, more: bool) {
         let s = self.slot(id);
         if more {

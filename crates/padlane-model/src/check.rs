@@ -8,7 +8,7 @@ use std::collections::HashSet;
 
 type Object = Map<String, Json>;
 
-const RESERVED: [&str; 6] = ["connected", "version", "track", "label", "offline", "why"];
+const RESERVED: [&str; 7] = ["connected", "version", "track", "label", "offline", "why", "rev"];
 const TYPES: [&str; 8] = ["bool", "int", "number", "text", "choice", "color", "list", "object"];
 
 pub fn manifest(j: &Json) -> Vec<String> {

@@ -16,17 +16,17 @@ If code and contract disagree, the contract wins. If the contract is wrong, chan
 ## 1. Transport
 
 - Unix stream socket `~/Library/Application Support/Padlane/plugins.sock`. The Host is the server. Folder 0700, socket 0600. Both sides check that the other runs as the same user. `PADLANE_PLUGINS_SOCK` overrides the path (tests only).
-- One JSON object per line, UTF-8, ended by `\n`. At most 1 MB per line from the Host, 512 KB from the plugin. A longer line is dropped and reported, reading goes on at the next newline.
+- One JSON object per line, UTF-8, ended by `\n`. At most 1 MB per line from the Host, 4 MB from the plugin (a whole state with several waves is one line). A state over 4 MB: the answer is the error `too_large`. A longer line is dropped and reported, reading goes on at the next newline.
 - One connection per process and plugin binary. It carries all instances of that plugin. Every message has `instance`.
 - The SDK connects when the first instance is **activated** by its host, never while plugins are scanned. It retries after 100 ms, doubling to 2 s. While the socket file is missing, a retry is one `stat`.
 - Unknown fields are ignored. An unknown `ev` is ignored and noted. An unknown `op` gets the error `unknown_op`.
 - Messages are handled in the order they arrive.
-- Numbers are JSON numbers, integers stay below 2^53. NaN and infinity are never sent.
+- Numbers are JSON numbers, integers stay below 2^53 (`atNs` may pass it after 104 days without a restart; the few ns of rounding don't matter). NaN and infinity are never sent.
 
 ## 2. Names, types, values
 
 **Names** of values, triggers, holds, commands, events, streams, arguments and fields: `[a-z][A-Za-z0-9]{0,47}`.
-Values, triggers and holds share one namespace. Reserved there: `connected`, `version`, `track`, `label`, `offline`, `why`.
+Values, triggers and holds share one namespace. Reserved there: `connected`, `version`, `track`, `label`, `offline`, `why`, `rev`.
 
 | Type | Keys | JSON value | Default if none is given |
 |---|---|---|---|
@@ -59,6 +59,7 @@ See `demo.manifest.json`. `manifest` is 1. `kind` is a reverse-domain id (`[a-z0
 - **`sha`** in `hello` is the SHA-256 (hex) of the manifest exactly as the plugin sends it (the bytes of the JSON object). For the Host it is only a key: "do I know this one?". The Host never recalculates it, so the two sides don't have to write numbers and key order the same way.
 - A manifest that breaks a rule: `welcome` with `refused` and every problem in `why`.
 - **Compatible change** = something was added, a range became wider, a list or text became longer, an option was added, or only texts changed. Everything else is **breaking**.
+- **A value with `automate` is stricter:** Live stores its automation as 0 to 1. So any change of `min`, `max`, `step`, `curve` or of the options (their number or order too) changes how existing songs sound and is **breaking**. Leave the old value as it is and add a new one.
 
 **Commands:** `class` (`read`, `play`, `edit`, `file`), `args` and `reply` (name → type), `doc`. An argument is optional unless it has `"required": true`. The meaning of the classes: `read` changes nothing; `play` is for performing; `edit` changes what is saved; `file` touches files.
 
@@ -75,6 +76,7 @@ host   → welcome    status active | waiting | refused, why        no answer
 - `hello` comes once per instance on every new connection, before anything else about that instance.
 - `instance` is a lower-case UUID saved in the plugin's state. If a second instance with the same id appears in the same process (Live duplicated the device), it takes a new one and says `"duplicate": true` once.
 - If the same id says hello on another connection, the newest wins. The older one gets `welcome` with `refused`.
+- An instance keeps the id it said hello with, also when a preset or an undo step is loaded into it.
 - `label` is the name the user gave this instance, or `null`. `track` is `{name, index, colour}` as far as the host application tells it, or `null`.
 - `welcome` may come again at any time with another status (the person approved the plugin). Until `active`, the Host sends nothing but `manifest` and `welcome`, and the plugin sends nothing but `hello`, `ok`/`error`, `info`, `track`, `bye`.
 - A `proto` the Host doesn't know: `refused`, and `why` says which side has to be updated.
@@ -110,7 +112,7 @@ The Host checks names, types and ranges against the manifest before it sends. Th
 - `rev` counts up whenever a value changes. It is per instance and has no meaning after a new `hello`.
 - **Delta:** `{"ev":"delta","base":b,"rev":r,"set":{…},"text":{…}}`, only while subscribed, at most `maxHz` per second. It carries the newest value of everything that changed since `base`. `base` is the `rev` of the last delta or of the last whole state. If `base` isn't what the Host has, the Host sends `get_state` and drops deltas until the answer.
 - **`text`** holds the display text of every `int` and `number` value in `values` or `set` ("50 %"). The plugin makes it; the Host never formats units. Not sent for other types.
-- **`set`** applies all its values together or none.
+- **`set`** applies all its values together or none: one wrong value and nothing changes. The audio thread may see the new values one after the other within a block.
   - Outside `min`/`max`: moved to the nearest allowed value, and to the nearest `step`. That is no error.
   - Wrong type: `bad_args`. Unknown option, text or list too long, broken colour: `range`. `readOnly`, wave, trigger or hold: `read_only`. Unknown: `unknown_name`.
 - The answer to `set` shows what was taken. The same change also comes in the next delta. The Host may show the answer at once, but keeps its own `rev` until the delta.
@@ -121,7 +123,8 @@ The Host checks names, types and ranges against the manifest before it sends. Th
 
 **Hold.** `by` says who holds: a text up to 64 characters that is unique per finger (`"tablet-3:touch-7"`). The hold is on while at least one `by` or a parameter in Live holds it. Pressing twice with the same `by`, or releasing an unknown `by`, is `ok` and changes nothing.
 - The **Host** releases when the finger lifts, the touch is cancelled, the tablet disconnects, the page changes, or another instance is picked.
-- The **SDK** releases everything that came through the connection when it breaks and when offline rendering starts. These holds don't come back by themselves.
+- A release is always sent, also when the Host refuses other requests with `busy`.
+- The **SDK** releases everything that came through the connection when it breaks, when offline rendering starts, and for an instance that gets a `welcome` with another status than `active`. Presses the audio thread hasn't seen yet are dropped at the start of offline rendering. These holds don't come back by themselves.
 
 **Call.** A longer job answers at once and sends an event when it is done. If the command panics, the answer is `panic`, and the plugin goes on.
 
@@ -138,7 +141,7 @@ The Host checks names, types and ranges against the manifest before it sends. Th
 
 **Log:** `{"ev":"log","level":"info"|"warn"|"error","msg":…,"code":…}`, at most 20 per second.
 
-**Too much to send.** The SDK keeps at most 1 MB waiting. Streams go first, then events; deltas are merged; answers are never dropped. If 2 MB are waiting, the SDK closes the connection and starts again.
+**Too much to send.** From 1 MB waiting on, streams go first, then events; deltas are merged; answers are never dropped. If 8 MB are waiting, the SDK closes the connection and starts again.
 
 ## 8. Offline rendering
 
@@ -195,7 +198,7 @@ A stereo effect that passes audio through. Kind `org.example.demo`. The SDK's te
 - `depth`, `rate`, `slot`, `swing`, `name`: plain values. `engage`: a `bool` that isn't saved.
 - trigger `roll`: adds 1 to `rolls` (read-only) and sends the event `rolled {index: rolls}`.
 - hold `fill`: nothing but its own state.
-- command `paint {steps, slice}` (`edit`): writes `slice` to every index in `steps` of the list `pattern` (16 entries, -1 = empty). Answers `{changed: n}`. An empty `steps`: error `x_empty`.
+- command `paint {steps, slice}` (`edit`): writes `slice` to every index in `steps` of the list `pattern` (16 entries, -1 = empty). Answers `{changed: n}` = the number of steps that got a different slice. An empty `steps`: error `x_empty`.
 - command `freeze {on}` (`play`): sets `frozen` (read-only).
 - command `peek` (`read`): answers `{rolls}`.
 - command `boom` (`read`): panics.

@@ -377,7 +377,7 @@ fn the_connection_is_woken_by_changes_on_the_control_side() {
     let s = demo();
     let woken = Arc::new(AtomicU64::new(0));
     let w = woken.clone();
-    s.set_wake(Some(Arc::new(move || drop(w.fetch_add(1, SeqCst)))));
+    s.set_wake(Some(Arc::new(move || _ = w.fetch_add(1, SeqCst))));
     let told = |what: &str, change: &dyn Fn()| {
         let before = woken.load(SeqCst);
         change();
@@ -385,8 +385,8 @@ fn the_connection_is_woken_by_changes_on_the_control_side() {
     };
     let fill = s.id("fill").unwrap();
     told("set", &|| drop(s.set_many(&values(json!({"depth": 0.7})), Gesture::Whole).unwrap()));
-    told("put", &|| drop(s.put(s.id("name").unwrap(), "x").unwrap()));
-    told("hold", &|| drop(s.hold(fill, "a", true).unwrap()));
+    told("put", &|| _ = s.put(s.id("name").unwrap(), "x").unwrap());
+    told("hold", &|| _ = s.hold(fill, "a", true).unwrap());
     told("release", &|| s.release_all_remote());
     let saved = s.save();
     told("load", &|| s.load(&saved).unwrap());
@@ -396,4 +396,18 @@ fn the_connection_is_woken_by_changes_on_the_control_side() {
     s.set_wake(None);
     s.put(s.id("name").unwrap(), "y").unwrap();
     assert_eq!(woken.load(SeqCst), before);
+}
+
+#[test]
+fn forgotten_presses_are_not_played_but_live_goes_on_holding() {
+    let s = demo();
+    let (roll, fill) = (s.id("roll").unwrap(), s.id("fill").unwrap());
+    s.trigger(roll);
+    s.hold_live(fill, true);
+    s.hold(fill, "a", true).unwrap();
+    s.release_all_remote();
+    s.forget_presses();
+    assert_eq!((s.take_triggers(roll), s.take_presses(fill), s.is_on(fill)), (0, 0, true));
+    s.trigger(roll);
+    assert_eq!(s.take_triggers(roll), 1);
 }
