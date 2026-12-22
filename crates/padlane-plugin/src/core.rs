@@ -4,6 +4,7 @@ use crate::guard::panic_text;
 use crate::ring::{ring, Receiver, Sender};
 use crate::text::wstr;
 use crate::track::Track;
+use crate::transport::Transport;
 use padlane_model::*;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -17,6 +18,8 @@ pub const MAX_FIELDS: usize = 8;
 const MAX_POINTS: usize = 4096;
 const MAX_PRESSES: usize = 1024;
 const MAX_NOTES: usize = 1024;
+/// Values that change at a beat in one block. More only lose their exact sample.
+const MAX_TURNS: usize = 256;
 /// Events and messages that wait to be fetched.
 const MAX_WAITING: usize = 256;
 
@@ -258,14 +261,36 @@ struct Moves {
     start: f64,
 }
 
+/// Something that waits for a position of the song.
+struct Waiting {
+    what: Timed,
+    beat: f64,
+    /// Where it acts in this piece, if it does.
+    sample: Option<usize>,
+}
+
+/// A value that changed at a beat.
+struct Turn {
+    id: Id,
+    sample: usize,
+    before: f64,
+    after: f64,
+}
+
 /// Everything that arrives with a block of the host.
 pub struct Block {
+    /// In the order sent. Never more than [`MAX_TIMED`].
+    waiting: Vec<Waiting>,
+    turns: Vec<Turn>,
+    /// What Live's hold parameters do in this block: sample, hold, on. Sorted by sample.
+    live_holds: Vec<(usize, usize, bool)>,
     points: Vec<(usize, f64)>,
     moves: Vec<Moves>,
     /// Was the last value of a trigger or hold parameter on?
     was_on: Vec<bool>,
     /// The holds as `process` knows them.
     held: Vec<bool>,
+    /// Sorted by sample.
     pub presses: Vec<PressAt>,
     pub notes: Vec<crate::Note>,
     pub clock: Clock,
@@ -274,6 +299,9 @@ pub struct Block {
 impl Block {
     pub fn new(core: &Core) -> Self {
         Block {
+            waiting: Vec::with_capacity(MAX_TIMED),
+            turns: Vec::with_capacity(MAX_TURNS),
+            live_holds: Vec::with_capacity(MAX_PRESSES),
             points: Vec::with_capacity(MAX_POINTS),
             moves: vec![Moves::default(); core.params.len()],
             was_on: vec![false; core.params.len()],
@@ -318,7 +346,8 @@ impl Block {
     fn press(&mut self, id: Id, sample: usize, on: bool) -> bool {
         let room = self.presses.len() < self.presses.capacity();
         if room {
-            self.presses.push(PressAt { id, sample, on });
+            let after = self.presses.partition_point(|p| p.sample <= sample);
+            self.presses.insert(after, PressAt { id, sample, on });
         }
         room
     }
@@ -348,10 +377,13 @@ impl Block {
             ParamKind::Hold => {
                 let hold = core.holds.iter().position(|h| *h == p.id);
                 for (sample, v) in points {
-                    core.store.hold_live(p.id, v >= 0.5);
-                    if let Some(hold) = hold {
-                        self.hold_is(core, hold, sample);
+                    let Some(hold) = hold else { return };
+                    if self.live_holds.len() == self.live_holds.capacity() {
+                        // The oldest act now: that is less exact, but nothing is lost and nothing stays on.
+                        self.live_holds(core, self.live_holds[0].0);
                     }
+                    let after = self.live_holds.partition_point(|h| h.0 <= sample);
+                    self.live_holds.insert(after, (sample, hold, v >= 0.5));
                 }
             }
             _ => {
@@ -373,6 +405,70 @@ impl Block {
         }
     }
 
+    /// What Live's hold parameters do up to this sample.
+    pub fn live_holds(&mut self, core: &Core, up_to: usize) {
+        let n = self.live_holds.partition_point(|h| h.0 <= up_to);
+        for i in 0..n {
+            let (sample, hold, on) = self.live_holds[i];
+            core.store.hold_live(core.holds[hold], on);
+            self.hold_is(core, hold, sample);
+        }
+        self.live_holds.drain(..n);
+    }
+
+    /// A piece of the block begins at `from`: whatever waits for a position in it acts, each on its sample, in one
+    /// row with Live's holds.
+    pub fn piece(&mut self, core: &Core, t: &Transport, from: usize, len: usize, offline: bool, out: &mut Outbox) {
+        let store = &core.store;
+        for w in &mut self.waiting {
+            w.beat = t.after_jump(w.beat, false);
+            // Further away than before means now: a hold could stay on for minutes.
+            w.sample = if t.started_over() { Some(0) } else { t.sample_of(w.beat) };
+        }
+        while self.waiting.len() < MAX_TIMED {
+            let Some(what) = store.take_timed() else { break };
+            let beat = t.place(what.beat);
+            self.waiting.push(Waiting { what, beat, sample: t.sample_of(beat) });
+        }
+        // Nobody plays while Live exports. What was let go of is void too.
+        self.waiting.retain(|w| {
+            let stays = !offline && !store.is_void(&w.what);
+            if !stays {
+                store.forget(&w.what);
+            }
+            stays
+        });
+        // The first of the smallest, so those on the same sample keep their order.
+        while let Some(i) = (0..self.waiting.len()).filter(|i| self.waiting[*i].sample.is_some()).min_by_key(|i| self.waiting[*i].sample) {
+            let w = self.waiting.remove(i);
+            let sample = from + w.sample.unwrap_or(0);
+            self.live_holds(core, sample);
+            self.act(core, &w.what, sample, out);
+        }
+        self.live_holds(core, from + len - 1);
+        self.waiting.iter_mut().for_each(|w| w.beat = t.after_jump(w.beat, true));
+    }
+
+    fn act(&mut self, core: &Core, what: &Timed, sample: usize, out: &mut Outbox) {
+        let (id, before) = (what.id, core.store.get(what.id));
+        if !core.store.act(what) {
+            return;
+        }
+        if core.store.is_trigger(id) {
+            self.press(id, sample, true);
+        } else if let Some(hold) = core.holds.iter().position(|h| *h == id) {
+            self.hold_is(core, hold, sample);
+        } else {
+            let after = core.store.get(id);
+            if self.turns.len() < self.turns.capacity() {
+                self.turns.push(Turn { id, sample, before, after });
+            }
+            if let Some(param) = core.param_of(id) {
+                out.param(param, sample, core.store.to_normal(id, after));
+            }
+        }
+    }
+
     pub fn note(&mut self, note: crate::Note) {
         if self.notes.len() < self.notes.capacity() {
             self.notes.push(note);
@@ -381,8 +477,16 @@ impl Block {
 
     /// The value at a sample.
     pub fn at(&self, core: &Core, id: Id, param: Option<usize>, sample: usize) -> f64 {
+        // What was sent for a beat counts from its sample on, also against Live's automation.
+        let mut before = None;
+        for turn in self.turns.iter().rev().filter(|t| t.id == id) {
+            if turn.sample <= sample {
+                return turn.after;
+            }
+            before = Some(turn.before);
+        }
         let moves = param.map(|p| (self.moves[p], core.params[p].kind));
-        let Some((m, kind)) = moves.filter(|(m, _)| m.to > m.from) else { return core.store.get(id) };
+        let Some((m, kind)) = moves.filter(|(m, _)| m.to > m.from) else { return before.unwrap_or_else(|| core.store.get(id)) };
         let points = &self.points[m.from..m.to];
         let after = points.partition_point(|p| p.0 <= sample);
         // The value before the block belongs to the sample before it.
@@ -398,6 +502,7 @@ impl Block {
     pub fn done(&mut self) {
         self.presses.clear();
         self.notes.clear();
+        self.turns.clear();
     }
 }
 
@@ -735,9 +840,11 @@ mod tests {
         // One press more, so that the edge without room is one that lets go.
         block.param(&core, param_id("kick"), [(0, 1.0)].into_iter());
         block.param(&core, param_id("grip"), (0..block.presses.capacity()).map(|i| (i, (i % 2 == 0) as u8 as f64)));
+        block.live_holds(&core, usize::MAX);
         assert!(block.presses.last().unwrap().on);
         block.done();
         block.begin(&core, 64);
+        block.live_holds(&core, usize::MAX);
         assert_eq!(block.presses.iter().map(|p| (p.sample, p.on)).collect::<Vec<_>>(), [(0, false)]);
     }
 

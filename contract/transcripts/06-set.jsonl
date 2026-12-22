@@ -1,7 +1,7 @@
 {"dir":"#","note":"set answers with what was really taken: clamped, moved to the step; several values at once; the delta follows","sides":["plugin","host"]}
 {"dir":"!","side":"plugin","do":"spawn","as":"$uuid1","track":"Drums"}
 {"dir":"!","side":"host","do":"approved","kind":"org.example.demo"}
-{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid1","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1"],"label":null,"track":{"name":"Drums","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid1","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1","beat-1"],"label":null,"track":{"name":"Drums","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
 {"dir":">","msg":{"op":"manifest","id":1,"instance":"$uuid1"},"auto":true}
 {"dir":"<","msg":{"ev":"ok","id":1,"instance":"$uuid1","manifest":"$manifest"}}
 {"dir":">","msg":{"op":"welcome","instance":"$uuid1","host":"$str","status":"active","why":null},"auto":true}

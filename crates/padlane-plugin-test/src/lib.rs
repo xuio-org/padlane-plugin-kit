@@ -29,6 +29,7 @@
 #![allow(unexpected_cfgs)] // from the macros of `objc`
 
 mod audio;
+mod beats;
 mod com;
 pub mod endurance;
 mod host;

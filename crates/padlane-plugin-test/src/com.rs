@@ -151,6 +151,10 @@ impl ParamChanges {
     pub fn clear(&self) {
         lock(&self.0).clear();
     }
+    /// The points of one parameter: sample offset and normalized value.
+    pub fn of(&self, id: ParamID) -> Vec<(i32, f64)> {
+        lock(&self.0).iter().filter(|q| q.id == id).flat_map(|q| lock(&q.points).clone()).collect()
+    }
     /// Adds one point; the points of a parameter must come in order of time.
     pub fn push(&self, id: ParamID, offset: i32, value: f64) {
         let mut all = lock(&self.0);

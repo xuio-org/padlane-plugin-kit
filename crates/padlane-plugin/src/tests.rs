@@ -9,6 +9,7 @@ use vst3::Steinberg::*;
 
 #[cfg(feature = "window")]
 mod window;
+mod beat;
 
 struct Gain {
     gain: Number,

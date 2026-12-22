@@ -1,0 +1,42 @@
+{"dir":"#","note":"sent ahead for a beat: accepted at once, acts and shows when the song is there; at once while it stands still; a release and offline rendering drop what waits","sides":["plugin","host"]}
+{"dir":"!","side":"plugin","do":"spawn","as":"$uuid1","track":"Drums"}
+{"dir":"!","side":"host","do":"approved","kind":"org.example.demo"}
+{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid1","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1","beat-1"],"label":null,"track":{"name":"Drums","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":">","msg":{"op":"manifest","id":1,"instance":"$uuid1"},"auto":true}
+{"dir":"<","msg":{"ev":"ok","id":1,"instance":"$uuid1","manifest":"$manifest"}}
+{"dir":">","msg":{"op":"welcome","instance":"$uuid1","host":"$str","status":"active","why":null},"auto":true}
+{"dir":"!","side":"host","do":"show","plugins":{"demo":{"kind":"org.example.demo","track":"Drums"}}}
+{"dir":"!","side":"host","do":"watch","source":"vst:demo"}
+{"dir":">","msg":{"op":"subscribe","id":2,"instance":"$uuid1","maxHz":30},"auto":true}
+{"dir":"<","msg":{"ev":"ok","id":2,"instance":"$uuid1","rev":"$rev","values":{"engage":false,"depth":0.5,"swing":50,"rate":"1/8","slot":0,"name":"","tint":"#3366FF","pattern":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],"rolls":0,"frozen":false,"loop":null,"fill":false},"text":{"depth":"50 %","swing":"50 %","slot":"0","rolls":"0"}}}
+{"dir":"!","side":"plugin","do":"transport","as":"$uuid1","playing":true,"bpm":240,"beats":0}
+{"dir":">","msg":{"op":"hold","id":3,"instance":"$uuid1","name":"fill","on":true,"by":"tablet-1:touch-1","beat":6}}
+{"dir":"<","msg":{"ev":"ok","id":3,"instance":"$uuid1","rev":"$rev"}}
+{"dir":">","msg":{"op":"hold","id":4,"instance":"$uuid1","name":"fill","on":false,"by":"tablet-1:touch-1","beat":7}}
+{"dir":"<","msg":{"ev":"ok","id":4,"instance":"$uuid1","rev":"$rev"}}
+{"dir":">","msg":{"op":"set","id":5,"instance":"$uuid1","values":{"depth":0.2},"beat":5}}
+{"dir":"<","msg":{"ev":"ok","id":5,"instance":"$uuid1","rev":"$rev","values":{"depth":0.2},"text":{"depth":"20 %"}}}
+{"dir":">","msg":{"op":"trigger","id":6,"instance":"$uuid1","name":"roll","beat":4}}
+{"dir":"<","msg":{"ev":"ok","id":6,"instance":"$uuid1","rev":"$rev"}}
+{"dir":"!","side":"both","do":"quiet","ms":200}
+{"dir":"!","side":"host","do":"source","source":"vst:demo","path":"depth","v":0.5}
+{"dir":"<","any_order":[{"ev":"event","instance":"$uuid1","name":"rolled","data":{"index":1}},{"ev":"delta","instance":"$uuid1","base":"$last","rev":"$rev","set":{"rolls":1}}]}
+{"dir":"<","msg":{"ev":"delta","instance":"$uuid1","base":"$last","rev":"$rev","set":{"depth":0.2},"text":{"depth":"20 %"}}}
+{"dir":"!","side":"host","do":"source","source":"vst:demo","path":"depth","v":0.2}
+{"dir":"<","msg":{"ev":"delta","instance":"$uuid1","base":"$last","rev":"$rev","set":{"fill":true}}}
+{"dir":"<","msg":{"ev":"delta","instance":"$uuid1","base":"$last","rev":"$rev","set":{"fill":false}}}
+{"dir":">","msg":{"op":"hold","id":7,"instance":"$uuid1","name":"fill","on":true,"by":"tablet-1:touch-1","beat":1000}}
+{"dir":"<","msg":{"ev":"ok","id":7,"instance":"$uuid1","rev":"$rev"}}
+{"dir":">","msg":{"op":"hold","id":8,"instance":"$uuid1","name":"fill","on":false,"by":"tablet-1:touch-1"}}
+{"dir":"<","msg":{"ev":"ok","id":8,"instance":"$uuid1","rev":"$rev"}}
+{"dir":">","msg":{"op":"trigger","id":9,"instance":"$uuid1","name":"roll","beat":1000}}
+{"dir":"<","msg":{"ev":"ok","id":9,"instance":"$uuid1","rev":"$rev"}}
+{"dir":"!","side":"plugin","do":"offline","as":"$uuid1","on":true}
+{"dir":"<","msg":{"ev":"info","instance":"$uuid1","offline":true}}
+{"dir":"!","side":"plugin","do":"offline","as":"$uuid1","on":false}
+{"dir":"<","msg":{"ev":"info","instance":"$uuid1","offline":false}}
+{"dir":"!","side":"plugin","do":"transport","as":"$uuid1","playing":false,"bpm":240,"beats":8}
+{"dir":"!","side":"both","do":"quiet","ms":200}
+{"dir":">","msg":{"op":"trigger","id":10,"instance":"$uuid1","name":"roll","beat":1000}}
+{"dir":"<","msg":{"ev":"ok","id":10,"instance":"$uuid1","rev":"$rev"}}
+{"dir":"<","any_order":[{"ev":"event","instance":"$uuid1","name":"rolled","data":{"index":2}},{"ev":"delta","instance":"$uuid1","base":"$last","rev":"$rev","set":{"rolls":2}}]}

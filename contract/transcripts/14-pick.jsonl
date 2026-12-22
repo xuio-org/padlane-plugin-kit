@@ -2,13 +2,13 @@
 {"dir":"!","side":"host","do":"approved","kind":"org.example.demo"}
 {"dir":"!","side":"host","do":"show","plugins":{"demo":{"kind":"org.example.demo","pick":["drums","perc"]}}}
 {"dir":"!","side":"host","do":"watch","source":"vst:demo"}
-{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid1","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1"],"label":"drums","track":{"name":"Drums","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid1","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1","beat-1"],"label":"drums","track":{"name":"Drums","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
 {"dir":">","msg":{"op":"manifest","id":1,"instance":"$uuid1"},"auto":true}
 {"dir":"<","msg":{"ev":"ok","id":1,"instance":"$uuid1","manifest":"$manifest"}}
 {"dir":">","msg":{"op":"welcome","instance":"$uuid1","host":"$str","status":"active","why":null},"auto":true}
 {"dir":">","msg":{"op":"subscribe","id":2,"instance":"$uuid1","maxHz":30},"auto":true}
 {"dir":"<","msg":{"ev":"ok","id":2,"instance":"$uuid1","rev":"$rev","values":{"engage":false,"depth":0.5,"swing":50,"rate":"1/8","slot":0,"name":"","tint":"#3366FF","pattern":[-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1],"rolls":0,"frozen":false,"loop":null,"fill":false},"text":{"depth":"50 %","swing":"50 %","slot":"0","rolls":"0"}}}
-{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid2","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1"],"label":"perc","track":{"name":"Perc","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid2","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1","beat-1"],"label":"perc","track":{"name":"Perc","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
 {"dir":">","msg":{"op":"welcome","instance":"$uuid2","host":"$str","status":"active","why":null},"auto":true}
 {"dir":"!","side":"both","do":"quiet","ms":200}
 {"dir":"!","side":"host","do":"source","source":"vst:demo/pick","path":"picked","v":"drums"}

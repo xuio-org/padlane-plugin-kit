@@ -5,6 +5,8 @@
 
 /// Lines this close (in samples) to a sample count as being on it. It hides rounding in the host's numbers.
 const EPS: f64 = 1e-3;
+/// Less than this, in beats, is a host that corrects its position and not somebody who jumps back.
+const BACK: f64 = 1.0;
 
 /// What the host says at the start of a block.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -129,6 +131,12 @@ pub struct Transport {
     expected: f64,
     /// The next block starts with the jump of the loop.
     wrap_next: bool,
+    /// The loop, while the position is on its way to its end.
+    cycle: Option<(f64, f64)>,
+    /// By how many beats the loop jumped back at the first sample, and at the start of the second span. 0 = it didn't.
+    jumped: [f64; 2],
+    /// Playing began here, or somebody moved the position back by more than [`BACK`].
+    started_over: bool,
 }
 
 impl Default for Transport {
@@ -145,6 +153,9 @@ impl Default for Transport {
             spans: [Span::default(); 2],
             expected: 0.0,
             wrap_next: false,
+            cycle: None,
+            jumped: [0.0; 2],
+            started_over: false,
         }
     }
 }
@@ -186,6 +197,11 @@ impl Transport {
             }
         }
 
+        // The end of the loop before this block, unless the host tells of no loop any more.
+        let length = cycle.or(self.cycle).map_or(0.0, |(from, to)| to - from);
+        self.jumped = [if self.change == Change::LoopWrap { length } else { 0.0 }, 0.0];
+        self.started_over = self.change == Change::Start || (self.change == Change::Seek && beats < was.2 - BACK);
+        self.cycle = None;
         self.playing = host.playing;
         self.tempo = tempo;
         self.beats = beats;
@@ -198,6 +214,7 @@ impl Transport {
         self.expected = beats + frames as f64 * per_sample;
 
         let Some((from, to)) = cycle.filter(|(_, to)| host.playing && beats < to - EPS * per_sample) else { return };
+        self.cycle = Some((from, to));
         if self.expected < to - EPS * per_sample {
             return;
         }
@@ -212,6 +229,7 @@ impl Transport {
         }
         let start = beats + first as f64 * per_sample + from - to;
         self.spans[1] = self.span(first, frames - first, start, from - EPS * per_sample);
+        self.jumped[1] = to - from;
         if self.change == Change::None {
             self.change = Change::LoopWrap;
             self.change_sample = first;
@@ -255,6 +273,37 @@ impl Transport {
     /// Where the next block begins if nothing jumps.
     pub(crate) fn next_beats(&self) -> f64 {
         if self.playing { self.expected } else { self.beats }
+    }
+
+    /// How to look for a position that was just asked for. In a loop, one past its end is the same place counted on
+    /// from its start, the next time the song gets there.
+    pub(crate) fn place(&self, beat: f64) -> f64 {
+        let Some((from, to)) = self.cycle.filter(|(from, to)| self.playing && self.beats >= *from && beat >= *to) else { return beat };
+        let inside = from + (beat - to).rem_euclid(to - from);
+        if inside > self.beats - EPS * self.per_sample { inside } else { inside + to - from }
+    }
+
+    /// The same place after the jumps of the loop at the start of this block, or (`end`) inside it.
+    pub(crate) fn after_jump(&self, beat: f64, end: bool) -> f64 {
+        beat - self.jumped[end as usize]
+    }
+
+    /// Would a position that somebody waits for be further away now than when they began to wait?
+    pub(crate) fn started_over(&self) -> bool {
+        self.started_over
+    }
+
+    /// The first sample at or after a position, if it is in this block. 0 if it has passed already or the song stands
+    /// still.
+    pub(crate) fn sample_of(&self, beat: f64) -> Option<usize> {
+        if !self.playing {
+            return Some(0);
+        }
+        let at = |s: &Span, beat: f64| {
+            let sample = ((beat - s.beats) / self.per_sample - EPS).ceil().max(0.0) as usize;
+            (s.len > 0 && beat <= s.hi).then(|| s.from + sample.min(s.len - 1))
+        };
+        at(&self.spans[0], beat).or_else(|| at(&self.spans[1], self.after_jump(beat, true)))
     }
 
     /// Every line of the grid in this block, in order. Nothing while the transport stands still.

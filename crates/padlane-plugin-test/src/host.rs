@@ -735,6 +735,11 @@ impl Instance {
         Ok(())
     }
 
+    /// What the plugin told the DAW about a parameter in the last block: sample and normalized value.
+    pub fn told(&self, id: u32) -> Vec<(i32, f64)> {
+        self.out_params.of(id)
+    }
+
     /// The sound of the last block, one output channel.
     pub fn output(&self, channel: usize) -> &[f32] {
         &self.output.samples[channel][..self.frames]

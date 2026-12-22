@@ -1,3 +1,4 @@
+use crate::timed::{Queue, Timed, What, MAX_TIMED};
 use crate::value::json_number;
 use crate::{Code, Fit, Manifest, PluginError, Type, Value, MAX_VALUE_BYTES};
 use serde_json::{Map, Value as Json};
@@ -8,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, RwLock, TryLockError};
 
 /// A value, trigger or hold of one [`Store`]. Look it up once by name, then use it everywhere.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Id(u32);
+pub struct Id(pub(crate) u32);
 
 /// Who changed something.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,6 +114,8 @@ struct Control {
     /// By slot; `None` for everything that isn't `Kind::Big`.
     big: Vec<Option<Arc<Value>>>,
     holders: BTreeSet<(Id, String)>,
+    /// The holders that have something waiting for a beat, by their place in `Store::timed`. They aren't in `holders`.
+    fingers: Vec<Option<(Id, String)>>,
     gestures: BTreeSet<Id>,
     edits: Vec<LiveEdit>,
     /// Fields of the saved state that aren't values: the shell's own and those of a newer version.
@@ -152,7 +155,7 @@ type Format = Arc<dyn Fn(f64) -> String + Send + Sync>;
 ///
 /// **Audio thread:** [`get`](Self::get), [`set`](Self::set), [`set_from_live`](Self::set_from_live),
 /// [`hold_live`](Self::hold_live), [`trigger`](Self::trigger), [`take_triggers`](Self::take_triggers),
-/// [`take_presses`](Self::take_presses), [`to_normal`](Self::to_normal), [`from_normal`](Self::from_normal) and
+/// [`take_presses`](Self::take_presses), [`take_timed`](Self::take_timed), [`act`](Self::act), [`to_normal`](Self::to_normal), [`from_normal`](Self::from_normal) and
 /// [`rev`](Self::rev) never lock, wait or allocate. Everything else is for the control side.
 ///
 /// ```
@@ -175,6 +178,7 @@ pub struct Store {
     /// Held during a whole change on the control side, so that changes follow one another. Reading needs only `control`.
     writer: Mutex<()>,
     control: Mutex<Control>,
+    timed: Queue,
     listeners: RwLock<Vec<Listener>>,
     wake: RwLock<Option<Wake>>,
     formats: RwLock<HashMap<Id, Format>>,
@@ -224,6 +228,7 @@ impl Store {
         let control = Control {
             big: slots.iter().map(|s| matches!(s.kind, Kind::Big).then(|| Arc::new(s.first.clone()))).collect(),
             holders: BTreeSet::new(),
+            fingers: vec![None; MAX_TIMED],
             gestures: BTreeSet::new(),
             edits: Vec::new(),
             extra: Map::new(),
@@ -238,6 +243,7 @@ impl Store {
             news: AtomicBool::new(false),
             writer: Mutex::new(()),
             control: Mutex::new(control),
+            timed: Queue::new(),
             listeners: RwLock::new(Vec::new()),
             wake: RwLock::new(None),
             formats: RwLock::new(HashMap::new()),
@@ -353,6 +359,40 @@ impl Store {
     /// How often the trigger was pressed since the last call. Every press is reported exactly once.
     pub fn take_triggers(&self, id: Id) -> u32 {
         if self.is_trigger(id) { self.slot(id).count.swap(0, AcqRel) } else { 0 }
+    }
+
+    /// The next thing that was sent ahead for a beat, in the order sent. Whoever takes it keeps it until the song is
+    /// there and then calls [`act`](Self::act), or [`forget`](Self::forget). Only one thread may take.
+    pub fn take_timed(&self) -> Option<Timed> {
+        self.timed.take()
+    }
+
+    /// Was it dropped since it was sent? Then it only has to be [forgotten](Self::forget).
+    pub fn is_void(&self, t: &Timed) -> bool {
+        self.timed.is_void(t)
+    }
+
+    /// The song is there: a value changes, a hold is pressed or let go. A trigger is up to the caller. False if it was
+    /// dropped in the meantime.
+    pub fn act(&self, t: &Timed) -> bool {
+        let valid = !self.is_void(t);
+        match t.what {
+            _ if !valid => {}
+            What::Set(v) => self.set_number(t.id, v, Origin::Host),
+            What::Trigger => {}
+            What::Hold { finger, turn, on } => {
+                if self.timed.turn_finger(finger, turn, on) {
+                    self.count_holder(t.id, on);
+                }
+            }
+        }
+        self.timed.free(t);
+        valid
+    }
+
+    /// Gives its place back without doing it.
+    pub fn forget(&self, t: &Timed) {
+        self.timed.free(t);
     }
 
     /// Counts up with every change of a value.
@@ -495,6 +535,49 @@ impl Store {
     /// Answers what was really taken.
     pub fn set_many(&self, values: &BTreeMap<String, Value>, gesture: Gesture) -> Result<State, PluginError> {
         let writer = lock(&self.writer);
+        let taken = self.taken(values)?;
+        let mut c = lock(&self.control);
+        for (id, v) in &taken {
+            self.write(&mut c, *id, v, Origin::Host, gesture);
+        }
+        let rev = self.rev();
+        drop(c);
+        drop(writer);
+        self.done();
+        Ok(self.answer(rev, taken))
+    }
+
+    /// As [`set_many`](Self::set_many), but the values change when the song reaches `beat`: the audio thread does it.
+    /// Only for bool, int, number and choice. Each value takes one of the [`MAX_TIMED`] places.
+    pub fn set_many_at(&self, values: &BTreeMap<String, Value>, beat: f64) -> Result<State, PluginError> {
+        let _writer = lock(&self.writer);
+        let taken = self.taken(values)?;
+        if let Some((id, _)) = taken.iter().find(|(id, _)| !matches!(self.slot(*id).kind, Kind::Plain)) {
+            let why = format!("{} can't wait for a beat: only bool, int, number and choice can.", self.name(*id));
+            return Err(PluginError::new(Code::BadArgs, why));
+        }
+        self.timed.room(taken.len())?;
+        for (id, v) in &taken {
+            self.timed.put(*id, beat, What::Set(to_number(&self.slot(*id).ty, v)));
+        }
+        Ok(self.answer(self.rev(), taken))
+    }
+
+    /// Presses a trigger when the song reaches `beat`.
+    pub fn trigger_at(&self, id: Id, beat: f64) -> Result<u64, PluginError> {
+        let _writer = lock(&self.writer);
+        self.timed.room(1)?;
+        self.timed.put(id, beat, What::Trigger);
+        Ok(self.rev())
+    }
+
+    fn answer(&self, rev: u64, taken: Vec<(Id, Value)>) -> State {
+        let values = taken.into_iter().map(|(id, v)| (self.name(id).to_string(), v)).collect();
+        State { rev, text: self.texts(&values), values }
+    }
+
+    /// Checks what somebody in Padlane wants to set.
+    fn taken(&self, values: &BTreeMap<String, Value>) -> Result<Vec<(Id, Value)>, PluginError> {
         let mut taken = Vec::new();
         for (name, v) in values {
             let Some(id) = self.id(name) else {
@@ -511,16 +594,7 @@ impl Store {
             }
             taken.push((id, self.checked(s, v)?));
         }
-        let mut c = lock(&self.control);
-        for (id, v) in &taken {
-            self.write(&mut c, *id, v, Origin::Host, gesture);
-        }
-        let rev = self.rev();
-        drop(c);
-        drop(writer);
-        self.done();
-        let values = taken.into_iter().map(|(id, v)| (self.name(id).to_string(), v)).collect();
-        Ok(State { rev, text: self.texts(&values), values })
+        Ok(taken)
     }
 
     /// The plugin changes one value in one step: nobody else can change it between reading and writing. Read-only
@@ -608,21 +682,23 @@ impl Store {
     }
 
     /// `by` presses or releases a hold from outside Live. Pressing twice or releasing an unknown `by` changes nothing.
+    /// A release also drops what `by` has waiting for a beat.
     pub fn hold(&self, id: Id, by: &str, on: bool) -> Result<u64, PluginError> {
-        if !self.is_hold(id) {
-            return Err(PluginError::new(Code::UnknownName, format!("{} is no hold.", self.name(id))));
-        }
-        if !(1..=64).contains(&by.chars().count()) {
-            return Err(PluginError::new(Code::Range, "by must have 1 to 64 characters."));
-        }
+        self.check_holder(id, by)?;
         let mut c = lock(&self.control);
+        self.tidy_fingers(&mut c);
         let key = (id, by.to_string());
-        if on {
-            if c.holders.insert(key) {
-                self.count_holder(id, true);
+        let changed = match c.fingers.iter().position(|f| f.as_ref() == Some(&key)) {
+            Some(finger) if on => self.timed.press(finger),
+            Some(finger) => self.timed.let_go(finger),
+            None if on => c.holders.insert(key),
+            None => c.holders.remove(&key),
+        };
+        if changed {
+            if on {
+                self.slot(id).presses.fetch_add(1, AcqRel);
             }
-        } else if c.holders.remove(&key) {
-            self.count_holder(id, false);
+            self.count_holder(id, on);
         }
         let rev = self.rev();
         drop(c);
@@ -630,11 +706,59 @@ impl Store {
         Ok(rev)
     }
 
-    /// Everybody outside Live lets go of everything: the connection broke or offline rendering starts.
+    /// As [`hold`](Self::hold), when the song reaches `beat`.
+    pub fn hold_at(&self, id: Id, by: &str, on: bool, beat: f64) -> Result<u64, PluginError> {
+        self.check_holder(id, by)?;
+        let _writer = lock(&self.writer);
+        let mut c = lock(&self.control);
+        self.timed.room(1)?;
+        self.tidy_fingers(&mut c);
+        let key = (id, by.to_string());
+        let known = c.fingers.iter().position(|f| f.as_ref() == Some(&key));
+        // Every finger that is left has something waiting, and there is room for one more: so one is free.
+        let Some(finger) = known.or_else(|| c.fingers.iter().position(Option::is_none)) else {
+            return Err(PluginError::new(Code::Busy, "Too many fingers wait for a beat."));
+        };
+        if known.is_none() {
+            self.timed.start(finger, c.holders.remove(&key));
+            c.fingers[finger] = Some(key);
+        }
+        self.timed.put(id, beat, What::Hold { finger, turn: self.timed.turn(finger), on });
+        Ok(self.rev())
+    }
+
+    fn check_holder(&self, id: Id, by: &str) -> Result<(), PluginError> {
+        if !self.is_hold(id) {
+            return Err(PluginError::new(Code::UnknownName, format!("{} is no hold.", self.name(id))));
+        }
+        if !(1..=64).contains(&by.chars().count()) {
+            return Err(PluginError::new(Code::Range, "by must have 1 to 64 characters."));
+        }
+        Ok(())
+    }
+
+    /// Fingers with nothing waiting any more become ordinary holders again.
+    fn tidy_fingers(&self, c: &mut Control) {
+        let Control { fingers, holders, .. } = c;
+        for (i, f) in fingers.iter_mut().enumerate().filter(|(i, _)| self.timed.is_idle(*i)) {
+            if let Some(key) = f.take().filter(|_| self.timed.is_on(i)) {
+                holders.insert(key);
+            }
+        }
+    }
+
+    /// Everybody outside Live lets go of everything, and what waits for a beat is dropped: the connection broke or
+    /// offline rendering starts.
     pub fn release_all_remote(&self) {
         let mut c = lock(&self.control);
+        self.timed.drop_all();
         for (id, _) in std::mem::take(&mut c.holders) {
             self.count_holder(id, false);
+        }
+        for (i, f) in c.fingers.iter().enumerate() {
+            if let Some((id, _)) = f.as_ref().filter(|_| self.timed.let_go(i)) {
+                self.count_holder(*id, false);
+            }
         }
         drop(c);
         self.done();
@@ -654,9 +778,6 @@ impl Store {
 
     fn count_holder(&self, id: Id, more: bool) {
         let s = self.slot(id);
-        if more {
-            s.presses.fetch_add(1, AcqRel);
-        }
         let before = if more { s.count.fetch_add(1, AcqRel) } else { s.count.fetch_sub(1, AcqRel) };
         if before == if more { 0 } else { 1 } {
             self.changed(s, Origin::Host);

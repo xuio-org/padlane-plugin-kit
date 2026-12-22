@@ -1,7 +1,7 @@
 {"dir":"#","note":"first contact: hello, the Host asks for the manifest because the sha is new, welcome; bye; the same plugin again: no manifest request","sides":["plugin","host"]}
 {"dir":"!","side":"plugin","do":"spawn","as":"$uuid1","track":"Drums"}
 {"dir":"!","side":"host","do":"approved","kind":"org.example.demo"}
-{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid1","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1"],"label":null,"track":{"name":"Drums","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid1","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1","beat-1"],"label":null,"track":{"name":"Drums","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
 {"dir":">","msg":{"op":"manifest","id":1,"instance":"$uuid1"},"auto":true}
 {"dir":"<","msg":{"ev":"ok","id":1,"instance":"$uuid1","manifest":"$manifest"}}
 {"dir":">","msg":{"op":"welcome","instance":"$uuid1","host":"$str","status":"active","why":null},"auto":true}
@@ -9,7 +9,7 @@
 {"dir":"!","side":"plugin","do":"remove","as":"$uuid1"}
 {"dir":"<","msg":{"ev":"bye","instance":"$uuid1"}}
 {"dir":"!","side":"plugin","do":"spawn","as":"$uuid2","track":"Bass"}
-{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid2","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1"],"label":null,"track":{"name":"Bass","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid2","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1","beat-1"],"label":null,"track":{"name":"Bass","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
 {"dir":">","msg":{"op":"welcome","instance":"$uuid2","host":"$str","status":"active","why":null},"auto":true}
 {"dir":"!","side":"plugin","do":"remove","as":"$uuid2"}
 {"dir":"<","msg":{"ev":"bye","instance":"$uuid2"}}

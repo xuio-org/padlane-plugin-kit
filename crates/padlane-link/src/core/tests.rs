@@ -406,3 +406,39 @@ fn goodbye_and_nothing_more() {
     t.core.input(t.now, Input::Leave(2));
     assert_eq!(t.run(SEC), []);
 }
+
+#[test]
+fn a_beat_is_checked_and_limited_and_dropped_with_the_connection() {
+    let mut t = Test::active();
+    let set = |id: u64, values: Json, more: Json| json!({"op": "set", "id": id, "values": values, "beat": more["beat"], "gesture": more["gesture"]});
+    let roll = |id: u64, beat: Json| json!({"op": "trigger", "id": id, "name": "roll", "beat": beat});
+    for (msg, code) in [
+        (roll(1, json!("bar")), "bad_args"),
+        (set(1, json!({"depth": 0.9, "name": "x"}), json!({"beat": 4})), "bad_args"),
+        (set(1, json!({"depth": 0.9}), json!({"beat": 4, "gesture": "begin"})), "bad_args"),
+        (set(1, json!({"rolls": 3}), json!({"beat": 4})), "read_only"),
+    ] {
+        assert_eq!(answers(&t.ask(msg.clone())), [(1, code)], "{msg}");
+    }
+    let store = t.demo.store.clone();
+    assert_eq!(store.take_timed(), None, "nothing of a refused request waits");
+
+    let answer = t.ask(set(2, json!({"depth": 3, "slot": 2}), json!({"beat": 4.5})));
+    assert_eq!((&answer[0]["values"], &answer[0]["text"]["depth"]), (&json!({"depth": 1, "slot": 2}), &json!("100 %")));
+    assert_eq!((store.get(t.id("depth")), answer[0]["rev"].as_u64()), (0.5, Some(store.rev())), "accepted, not done");
+    let first = store.take_timed().unwrap();
+    assert_eq!((first.id, first.beat), (t.id("depth"), 4.5));
+    assert!(store.act(&first));
+    assert_eq!(store.get(t.id("depth")), 1.0);
+
+    // One waits already.
+    (3..66).for_each(|id| assert_eq!(answers(&t.ask(roll(id, json!(8)))), [(id, "ok")]));
+    assert_eq!(answers(&t.ask(roll(66, json!(8)))), [(66, "busy")]);
+    assert_eq!(answers(&t.ask(roll(67, Json::Null))), [(67, "ok")], "at once always fits");
+
+    let kept = store.take_timed().unwrap();
+    t.core.disconnected();
+    assert!(!store.act(&kept), "the audio thread had it already");
+    let left: Vec<_> = std::iter::from_fn(|| store.take_timed()).collect();
+    assert!(left.len() == 63 && left.iter().all(|w| store.is_void(w)));
+}

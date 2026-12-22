@@ -1270,6 +1270,7 @@ dependencies = [
  "libc",
  "objc",
  "padlane-link",
+ "padlane-model",
  "png",
  "serde_json",
  "vst3",

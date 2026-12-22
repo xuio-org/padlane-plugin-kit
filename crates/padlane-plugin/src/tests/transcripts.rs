@@ -143,7 +143,7 @@ fn all_transcripts_for_plugins() {
     let manifest = std::fs::read_to_string(format!("{contract}/demo.manifest.json")).unwrap();
     let files = std::fs::read_dir(format!("{contract}/transcripts")).unwrap().map(|f| f.unwrap().path());
     let mine: Vec<_> = files.map(|f| (f.clone(), std::fs::read_to_string(f).unwrap())).filter(|(_, t)| is_for_plugin(t)).collect();
-    assert_eq!(mine.len(), 18);
+    assert_eq!(mine.len(), 19);
     let run = |text: &str| {
         let mut host = FakeHost::new().unwrap();
         let mut room = Room { link: Link::new(host.path()), here: HashMap::new() };

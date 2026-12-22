@@ -14,7 +14,7 @@ use padlane_link::transcript::FakeHost;
 use serde_json::{json, Value};
 
 use crate::endurance::{play, Shared};
-use crate::{err, system, Audio, Block, Edit, Host, Instance, Note, Random, Result, Script, Setup, Signal, Transport};
+use crate::{beats, err, system, Audio, Block, Edit, Host, Instance, Note, Random, Result, Script, Setup, Signal, Transport};
 
 /// Block sizes that are tested one by one.
 const SIZES: [usize; 24] =
@@ -23,7 +23,7 @@ const SIZES: [usize; 24] =
 const MARK: &str = "@plugin-test ";
 
 /// The parts: name for the command line, and what it proves.
-pub const PARTS: [(&str, &str); 10] = [
+pub const PARTS: [(&str, &str); 11] = [
     ("scan", "Scanning starts no thread and opens no connection"),
     ("reload", "Loads and unloads 50 times"),
     ("blocks-44100", "Block sizes 1 to 4096 at 44100 Hz"),
@@ -34,6 +34,7 @@ pub const PARTS: [(&str, &str); 10] = [
     ("parameters", "Random parameters while playing"),
     ("state", "Saves its state and loads it again"),
     ("host", "Padlane Host appears and disappears while the plugin plays"),
+    ("beats", "What Padlane sends ahead for a beat acts on its sample"),
 ];
 
 /// How to test.
@@ -210,7 +211,7 @@ fn signal_name(signal: i32) -> String {
 
 // ---- From here on: inside the child ----
 
-fn say(kind: &str, text: &str) {
+pub(crate) fn say(kind: &str, text: &str) {
     let line = format!("{MARK}{}\n", json!({"kind": kind, "text": text}));
     let mut out = std::io::stdout().lock();
     let _ = out.write_all(line.as_bytes()).and_then(|_| out.flush());
@@ -244,6 +245,7 @@ pub fn child(name: &str, plugin: &Path, limit: f64, seed: u64, class: Option<&st
             "parameters" => t.parameters(),
             "state" => t.state(),
             "host" => t.host(),
+            "beats" => t.beats(),
             _ => Err(err(format!("There is no part \"{name}\"."))),
         },
     };
@@ -305,7 +307,7 @@ struct Test<'a> {
     watch: Watch,
 }
 
-fn setup(sample_rate: f64, max_block: usize) -> Setup {
+pub(crate) fn setup(sample_rate: f64, max_block: usize) -> Setup {
     Setup { sample_rate, max_block, offline: false, strict: true }
 }
 
@@ -548,6 +550,19 @@ impl Test<'_> {
         self.watch.finish()
     }
 
+    fn beats(self) -> Result<()> {
+        let path = std::env::var_os("PADLANE_PLUGINS_SOCK").map(PathBuf::from).ok_or_else(|| err("PADLANE_PLUGINS_SOCK is not set."))?;
+        let mut host = FakeHost::at(path).map_err(|e| err(format!("The test socket can't be opened: {e}.")))?;
+        let (_library, mut plugin) = self.load()?;
+        plugin.activate(&setup(48000.0, 512))?;
+        let Some((who, targets)) = beats::connect(&mut host)? else { return Ok(()) };
+        for size in beats::SIZES {
+            say("at", &format!("blocks of {size}"));
+            beats::check(&mut plugin, &mut host, &who, &targets, size)?;
+        }
+        Ok(())
+    }
+
     fn host(mut self) -> Result<()> {
         // `run` has set the variable; nobody listens there yet.
         let path = std::env::var_os("PADLANE_PLUGINS_SOCK").map(PathBuf::from).ok_or_else(|| err("PADLANE_PLUGINS_SOCK is not set."))?;
@@ -618,7 +633,7 @@ fn visits(path: &Path) -> Result<Option<FakeHost>> {
     pause();
     say("at", "Padlane Host appears");
     let mut host = open()?;
-    let Some(who) = hello(&mut host)? else { return Ok(None) };
+    let Some(who) = hello(&mut host)?.map(|h| h["instance"].clone()) else { return Ok(None) };
     // Whoever waits for an answer in process() is stuck now.
     say("at", "Padlane Host takes its time to answer");
     pause();
@@ -633,7 +648,8 @@ fn visits(path: &Path) -> Result<Option<FakeHost>> {
 
     let back = |host: &mut FakeHost, after: &str| {
         say("at", &format!("connecting again after {after}"));
-        let who = hello(host)?.ok_or_else(|| err(format!("After {after}, the plugin didn't connect again within {} s.", FINDS.as_secs())))?;
+        let hello = hello(host)?.ok_or_else(|| err(format!("After {after}, the plugin didn't connect again within {} s.", FINDS.as_secs())))?;
+        let who = hello["instance"].clone();
         welcome(host, &who)?;
         ask(host, json!({"op": "get_state", "id": 1, "instance": who}))
     };
@@ -661,21 +677,21 @@ fn line(host: &mut FakeHost, wanted: impl Fn(&Value) -> bool) -> std::result::Re
     Err(connected)
 }
 
-/// The name of the instance that says hello; `None` if nobody connects.
-fn hello(host: &mut FakeHost) -> Result<Option<Value>> {
+/// The hello of the instance; `None` if nobody connects.
+pub(crate) fn hello(host: &mut FakeHost) -> Result<Option<Value>> {
     match line(host, |m| m["ev"] == "hello") {
-        Ok(msg) => Ok(Some(msg["instance"].clone())),
+        Ok(msg) => Ok(Some(msg)),
         Err(false) => Ok(None),
         Err(true) => Err(err(format!("The plugin connected, but said no hello within {} s.", FINDS.as_secs()))),
     }
 }
 
-fn welcome(host: &mut FakeHost, who: &Value) -> Result<()> {
+pub(crate) fn welcome(host: &mut FakeHost, who: &Value) -> Result<()> {
     host.send(&json!({"op": "welcome", "instance": who, "host": "test", "status": "active", "why": null})).map_err(lost)
 }
 
 /// Sends a request and waits for its answer. An error is an answer too.
-fn ask(host: &mut FakeHost, request: Value) -> Result<Value> {
+pub(crate) fn ask(host: &mut FakeHost, request: Value) -> Result<Value> {
     say("at", &format!("the request {}", request["op"]));
     host.send(&request).map_err(lost)?;
     line(host, |m| (m["ev"] == "ok" || m["ev"] == "error") && m["id"] == request["id"])

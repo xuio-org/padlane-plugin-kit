@@ -33,9 +33,10 @@
         { "required": ["host", "status"], "properties": { "op": { "const": "welcome" }, "host": { "type": "string" }, "status": { "enum": ["active", "waiting", "refused"] }, "why": { "type": ["string", "null"] } } },
         { "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "enum": ["manifest", "get_state", "unsubscribe"] } } },
         { "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "const": "subscribe" }, "maxHz": { "type": "number", "minimum": 1, "maximum": 60 } } },
-        { "required": ["id", "values"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "const": "set" }, "values": { "$ref": "#/$defs/values" }, "gesture": { "enum": ["begin", "change", "end"] } } },
-        { "required": ["id", "name"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "enum": ["trigger", "unstream"] }, "name": { "$ref": "#/$defs/name" } } },
-        { "required": ["id", "name", "on", "by"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "const": "hold" }, "name": { "$ref": "#/$defs/name" }, "on": { "type": "boolean" }, "by": { "$ref": "#/$defs/by" } } },
+        { "required": ["id", "values"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "const": "set" }, "values": { "$ref": "#/$defs/values" }, "gesture": { "enum": ["begin", "change", "end"] }, "beat": { "type": "number" } } },
+        { "required": ["id", "name"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "const": "trigger" }, "name": { "$ref": "#/$defs/name" }, "beat": { "type": "number" } } },
+        { "required": ["id", "name"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "const": "unstream" }, "name": { "$ref": "#/$defs/name" } } },
+        { "required": ["id", "name", "on", "by"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "const": "hold" }, "name": { "$ref": "#/$defs/name" }, "on": { "type": "boolean" }, "by": { "$ref": "#/$defs/by" }, "beat": { "type": "number" } } },
         { "required": ["id", "command"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "const": "call" }, "command": { "$ref": "#/$defs/name" }, "args": { "$ref": "#/$defs/values" } } },
         { "required": ["id", "name", "hz"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "const": "stream" }, "name": { "$ref": "#/$defs/name" }, "hz": { "type": "number", "minimum": 1, "maximum": 60 } } },
         { "required": ["id", "label"], "properties": { "id": { "$ref": "#/$defs/id" }, "op": { "const": "set_label" }, "label": { "$ref": "#/$defs/label" } } }

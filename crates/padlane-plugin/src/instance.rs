@@ -66,6 +66,7 @@ impl<P: Plugin> Side<P> {
             let dry = [&self.dry[0][..len], &self.dry[1][..len]];
             self.transport.next_block(&host, len, self.rate.sample_rate);
             host.beats = self.transport.next_beats();
+            self.block.piece(core, &self.transport, from, len, self.rate.offline, self.out.get_mut());
 
             let [left, right] = &mut self.wet;
             let (left, right) = (&mut left[..len], &mut right[..len]);
@@ -100,6 +101,8 @@ impl<P: Plugin> Side<P> {
             output(from, [&self.wet[0][..len], &self.wet[1][..len]]);
             from += len;
         }
+        // A block without samples has no piece, and a careless host may name samples after the end.
+        self.block.live_holds(core, usize::MAX);
         if frames > 0 {
             self.block.done();
         }

@@ -80,7 +80,7 @@ host   → welcome    status active | waiting | refused, why        no answer
 - `label` is the name the user gave this instance, or `null`. `track` is `{name, index, colour}` as far as the host application tells it, or `null`.
 - `welcome` may come again at any time with another status (the person approved the plugin). Until `active`, the Host sends nothing but `manifest` and `welcome`, and the plugin sends nothing but `hello`, `ok`/`error`, `info`, `track`, `bye`.
 - A `proto` the Host doesn't know: `refused`, and `why` says which side has to be updated.
-- `caps` name optional parts: `state-1`, `commands-1`, `events-1`, `streams-1`, `logs-1`. All five are present in the first SDK.
+- `caps` name optional parts: `state-1`, `commands-1`, `events-1`, `streams-1`, `logs-1`, `beat-1` (section 5, "On a beat"). The first five are present in every SDK.
 - `bye` when an instance is removed. A lost connection is the same for the Host as `bye` for all its instances, except that the reason is "connection lost".
 - `info` reports changes of `label`, `sampleRate`, `maxBlock`, `offline`. `track` reports a changed track.
 
@@ -94,9 +94,9 @@ Every request has `id` (positive, unique per connection) and gets **exactly one*
 | `subscribe` | `maxHz` (1 to 60, default 30) | `rev`, `values`, `text`: the whole state |
 | `unsubscribe` | | |
 | `get_state` | | `rev`, `values`, `text` |
-| `set` | `values`, `gesture` (optional: `begin`, `change`, `end`) | `rev`, `values` (what was really taken), `text` |
-| `trigger` | `name` | `rev` |
-| `hold` | `name`, `on`, `by` | `rev` |
+| `set` | `values`, `gesture` (optional: `begin`, `change`, `end`), `beat` (optional) | `rev`, `values` (what was really taken), `text` |
+| `trigger` | `name`, `beat` (optional) | `rev` |
+| `hold` | `name`, `on`, `by`, `beat` (optional) | `rev` |
 | `call` | `command`, `args` | `rev`, `data` |
 | `stream` | `name`, `hz` | `hz` (the real rate) |
 | `unstream` | `name` | |
@@ -106,6 +106,14 @@ Error: `{"ev":"error","id":n,"instance":…,"code":…,"msg":…}`. `msg` is a s
 Codes: `bad_json`, `unknown_op`, `unknown_instance`, `unknown_name`, `bad_args`, `range`, `read_only`, `offline`, `busy`, `too_large`, `denied`, `panic`, and the plugin's own as `x_<name>`. Added by the Host for its callers: `disconnected`, `timeout`, `not_active`.
 
 The Host checks names, types and ranges against the manifest before it sends. The SDK checks again.
+
+**On a beat.** `beat` is a position of the song in beats (quarter notes, as the host application counts them). The request is sent ahead and acts on the first sample at or after that position. The Host sends `beat` only to a plugin with the cap `beat-1`.
+- The answer comes when the request is accepted, not when it acts. `values` in the answer to `set` are what will be taken; `rev` says nothing about when. The state, `rev` and the delta follow when it acts, so the Host shows the value only then.
+- **At once** (with the next block, in the order sent) if the position has passed, if the song stands still or stops, or if somebody moves the position past it or back by more than a beat. A jump back would otherwise keep a release waiting for minutes.
+- **In a loop**, a `beat` at or past the loop's end is the place counted on from the loop's start, the next time the song gets there: with a loop from 0 to 4, 4.25 is 0.25 after the jump. A tempo change moves what waits along with the song.
+- **Dropped:** everything that waits when the connection breaks, when offline rendering starts, or with a `welcome` of another status than `active`. A release without `beat` drops what still waits for the same `name` and `by`. There is no other way to take something back, so the Host sends only shortly ahead.
+- `set` with `beat` takes only `bool`, `int`, `number` and `choice`, and no `gesture`; anything else is `bad_args`, and nothing of it is taken. A parameter reaches Live as an output change on its sample.
+- At most 64 wait per instance (each value of a `set` counts); then the answer is `busy`. If that happens to a release, the Host sends it again without `beat`.
 
 ## 6. State
 

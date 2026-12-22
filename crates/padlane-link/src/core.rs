@@ -22,7 +22,7 @@ const WAITING: usize = 64;
 const EVENTS_PER_SEC: usize = 50;
 /// The contract allows 20. One is kept for the report about what was left out.
 const LOGS_PER_SEC: usize = 19;
-const CAPS: [&str; 5] = ["state-1", "commands-1", "events-1", "streams-1", "logs-1"];
+const CAPS: [&str; 6] = ["state-1", "commands-1", "events-1", "streams-1", "logs-1", "beat-1"];
 
 /// What comes from the other threads of the plugin.
 pub enum Input {
@@ -578,6 +578,12 @@ impl Inst {
         };
         let Value::Object(values) = Value::from_json(&msg["values"]) else { return Err(bad("values must be an object.")) };
         let store = self.seat.endpoint.store();
+        if let Some(beat) = beat(msg)? {
+            if gesture != Gesture::Whole {
+                return Err(bad("gesture and beat don't go together."));
+            }
+            return store.set_many_at(&values, beat).map(state_fields);
+        }
         let taken = store.set_many(&values, gesture)?;
         let open = store.open_gestures();
         self.gestures.extend(values.keys().filter_map(|name| store.id(name)).map(|id| (id, now)));
@@ -589,8 +595,14 @@ impl Inst {
         let id = self.find(msg, "trigger")?;
         self.not_offline()?;
         let store = self.seat.endpoint.store();
-        store.trigger(id);
-        Ok(Map::from_iter([("rev".into(), json!(store.rev()))]))
+        let rev = match beat(msg)? {
+            Some(beat) => store.trigger_at(id, beat)?,
+            None => {
+                store.trigger(id);
+                store.rev()
+            }
+        };
+        Ok(Map::from_iter([("rev".into(), json!(rev))]))
     }
 
     fn hold(&mut self, msg: &Json) -> Result<Map<String, Json>, PluginError> {
@@ -600,7 +612,11 @@ impl Inst {
         if on {
             self.not_offline()?;
         }
-        let rev = self.seat.endpoint.store().hold(id, by, on)?;
+        let store = self.seat.endpoint.store();
+        let rev = match beat(msg)? {
+            Some(beat) => store.hold_at(id, by, on, beat)?,
+            None => store.hold(id, by, on)?,
+        };
         Ok(Map::from_iter([("rev".into(), json!(rev))]))
     }
 
@@ -658,6 +674,14 @@ impl Inst {
 
     fn not_offline(&self) -> Result<(), PluginError> {
         if self.offline() { Err(PluginError::new(Code::Offline, "Live is rendering. Nothing can be changed until it is done.")) } else { Ok(()) }
+    }
+}
+
+/// The song position at which a request acts. `None`: at once.
+fn beat(msg: &Json) -> Result<Option<f64>, PluginError> {
+    match &msg["beat"] {
+        Json::Null => Ok(None),
+        v => v.as_f64().filter(|b| b.is_finite()).map(Some).ok_or_else(|| bad("beat must be a number.")),
     }
 }
 
