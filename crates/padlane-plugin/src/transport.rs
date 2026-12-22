@@ -252,6 +252,11 @@ impl Transport {
         s.beats + (sample - s.from) as f64 * self.per_sample
     }
 
+    /// Where the next block begins if nothing jumps.
+    pub(crate) fn next_beats(&self) -> f64 {
+        if self.playing { self.expected } else { self.beats }
+    }
+
     /// Every line of the grid in this block, in order. Nothing while the transport stands still.
     pub fn crossings(&self, grid: Grid) -> impl Iterator<Item = Crossing> + '_ {
         // A grid without width has no lines.

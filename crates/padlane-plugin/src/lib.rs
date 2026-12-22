@@ -1,12 +1,29 @@
 //! VST3 plugins in Rust: shell, parameters, state, bar clock.
 
 pub mod clock;
+pub mod core;
 pub mod guard;
+pub mod handles;
+mod instance;
+mod plugin;
 pub mod ring;
 pub mod shared;
+mod text;
+pub mod track;
 pub mod transport;
+#[allow(non_snake_case, clippy::missing_safety_doc, clippy::unnecessary_cast)]
+pub mod vst;
 pub mod worker;
+
+pub use crate::core::{Moving, Next};
+pub use handles::{Anchor, Choice, Data, Event, Hold, Level, Number, Plain, Reason, Setup, Switch, Trigger};
+pub use padlane_model as model;
+pub use plugin::{Audio, Context, Control, Edge, Note, Plugin};
+pub use transport::{Change, Grid, Transport};
 
 #[cfg(all(test, debug_assertions))]
 #[global_allocator]
 static ALLOC: guard::AudioAlloc = guard::AudioAlloc;
+
+#[cfg(test)]
+mod tests;

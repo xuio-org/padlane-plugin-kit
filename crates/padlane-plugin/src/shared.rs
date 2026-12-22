@@ -59,6 +59,11 @@ impl<T: Send> Publisher<T> {
         };
         drop(old); // outside the lock: freeing something big may take a while
     }
+
+    /// Is there still a reading end?
+    pub fn is_read(&self) -> bool {
+        Arc::strong_count(&self.cells) > Arc::strong_count(&self.mine)
+    }
 }
 
 impl<T: Send> Shared<T> {
