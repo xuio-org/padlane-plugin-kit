@@ -25,5 +25,10 @@ pub use transport::{Change, Grid, Transport};
 #[global_allocator]
 static ALLOC: guard::AudioAlloc = guard::AudioAlloc;
 
+/// The example in the template's guide has to compile.
+#[cfg(doctest)]
+#[doc = include_str!("../../../templates/plugin/AGENTS.md")]
+struct Guide;
+
 #[cfg(test)]
 mod tests;

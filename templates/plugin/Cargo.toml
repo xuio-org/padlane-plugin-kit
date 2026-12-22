@@ -1,0 +1,28 @@
+[package]
+name = "my-gain"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+# build.sh looks for this name. Leave it.
+name = "plugin"
+crate-type = ["cdylib"]
+
+[dependencies]
+# Where the kit is. Change the path when you copy this folder to another place.
+padlane-plugin = { path = "../../crates/padlane-plugin" }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+# A mistake in `process` must not end Live: the kit catches it. That needs "unwind".
+panic = "unwind"
+# Leave this in. Without it Rust 1.93 strips the library in a way that macOS 27 refuses to load.
+strip = "none"
+
+[profile.test]
+opt-level = 2
+
+# This folder is a project of its own.
+[workspace]

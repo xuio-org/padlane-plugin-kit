@@ -1,3 +1,5 @@
 /target
 .DS_Store
 *.vst3
+/templates/*/Cargo.lock
+/templates/*/target
