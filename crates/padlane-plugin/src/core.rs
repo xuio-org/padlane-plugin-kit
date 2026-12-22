@@ -5,7 +5,7 @@ use crate::ring::{ring, Receiver, Sender};
 use crate::text::wstr;
 use crate::track::Track;
 use padlane_model::*;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::*};
@@ -415,11 +415,6 @@ pub struct LogLine {
     pub msg: String,
 }
 
-thread_local! {
-    /// This thread runs a command of the plugin right now.
-    static IN_COMMAND: Cell<bool> = const { Cell::new(false) };
-}
-
 type Follower = (Id, Box<dyn Fn(&Value) -> bool + Send>);
 
 /// What changed and hasn't been passed on yet.
@@ -447,8 +442,6 @@ pub struct Core {
     by_id: BTreeMap<Id, usize>,
     types: BTreeMap<Id, Type>,
     news: Arc<News>,
-    /// The values that are saved and no parameters.
-    unseen: Arc<BTreeSet<Id>>,
     /// As it was at the last look.
     label: Mutex<Option<serde_json::Value>>,
     events: Mutex<VecDeque<SentEvent>>,
@@ -494,11 +487,11 @@ impl Core {
         by_vst.sort_unstable();
 
         let news = Arc::new(News::default());
+        // The values that are saved and no parameters: Live doesn't see them change.
         let unseen: BTreeSet<Id> = m.values.iter().filter(|(_, v)| v.save && !v.automate).map(|(n, _)| id(n)).collect();
-        let unseen = Arc::new(unseen);
-        let (told, weak, mine) = (news.clone(), Arc::downgrade(&store), unseen.clone());
+        let (told, weak) = (news.clone(), Arc::downgrade(&store));
         store.on_change(move |id, origin| {
-            if origin == Origin::Host && mine.contains(&id) {
+            if origin != Origin::Load && unseen.contains(&id) {
                 told.unsaved.store(true, Release);
             }
             if origin != Origin::Plugin {
@@ -523,7 +516,6 @@ impl Core {
             by_vst,
             types,
             news,
-            unseen,
             label: Mutex::default(),
             events: Mutex::default(),
             log: Mutex::default(),
@@ -560,27 +552,6 @@ impl Core {
         p.shown().unwrap_or_else(|| self.store.to_normal(p.id, self.store.get(p.id)))
     }
 
-    /// Runs a command. What it changes on this thread counts as an edit.
-    pub fn in_command<R>(&self, name: &str, command: impl FnOnce() -> Result<R, PluginError>) -> Result<R, PluginError> {
-        IN_COMMAND.set(true);
-        let result = self.careful(name, command);
-        IN_COMMAND.set(false);
-        result?
-    }
-
-    /// The control half changes a value with `f`.
-    pub fn change<R>(&self, id: Id, f: impl FnOnce(&Store) -> R) -> R {
-        if !IN_COMMAND.get() || !self.unseen.contains(&id) {
-            return f(&self.store);
-        }
-        let before = self.store.value(id);
-        let result = f(&self.store);
-        if self.store.value(id) != before {
-            self.news.unsaved.store(true, Release);
-        }
-        result
-    }
-
     /// Does Live have to hear that there is something to save? True once after every change.
     pub fn take_unsaved(&self) -> bool {
         self.news.unsaved.swap(false, AcqRel)
@@ -597,7 +568,7 @@ impl Core {
     }
 
     pub fn put(&self, id: Id, v: Value) {
-        if let Err(e) = self.change(id, |store| store.put(id, v)) {
+        if let Err(e) = self.store.put(id, v) {
             self.log(true, format!("{}: {e}", self.store.name(id)));
         }
     }

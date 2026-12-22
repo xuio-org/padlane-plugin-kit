@@ -290,7 +290,7 @@ impl<P: Plugin> Inner<P> {
         let args = command.check_args(args)?;
         let mut behind = lock(&self.behind);
         let control = behind.as_mut().and_then(|b| b.control.as_mut()).ok_or_else(not_started)?;
-        self.core.in_command(name, || control.command(name, &args))
+        self.core.careful(name, || control.command(name, &args))?
     }
 
     fn tick(&self) {

@@ -136,6 +136,8 @@ fn changes_from_padlane(library: &Library, host: &mut padlane_link::transcript::
     assert_eq!(wait(&full.0, 1), [Told::Dirty(1)], "an edit");
     ask(&new, json!({"op": "call", "command": "move", "args": {}}));
     assert_eq!(wait(&full.0, 1), [Told::Dirty(1)], "a value that a command changes");
+    ask(&new, json!({"op": "call", "command": "moveLater", "args": {}}));
+    assert_eq!(wait(&full.0, 1), [Told::Dirty(1)], "a value that changes after the command has answered");
     ask(&new, json!({"op": "set_label", "label": "Drums"}));
     assert_eq!(wait(&full.0, 1), [Told::Dirty(1)], "the label");
     // Live hears of a parameter in its own way.

@@ -30,7 +30,8 @@ A VST3 plugin for macOS in Rust, built with `padlane-plugin`. All of it is in `s
 | `.stream(..)` anchor | `setup.anchor` | `h.set(&moving)` | `h.set(&moving)` |
 
 `.automate()` makes a number, int, bool, choice, trigger or hold a parameter in Live. Every value is saved with the
-song unless it has `.dont_save()`.
+song unless it has `.dont_save()`. A value that only shows what is playing right now gets `.dont_save()`, otherwise
+Live asks to save after every playback.
 
 ## Rules for `process`
 

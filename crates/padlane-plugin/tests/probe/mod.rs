@@ -60,8 +60,9 @@ impl<const INSTRUMENT: bool> Plugin for Probe<INSTRUMENT> {
             .value("mode", Type::choice(["a", "b", "c"]).value().automate())
             .value("go", Type::int(0, 10).value().automate().dont_save())
             .value("offset", Type::list(Type::number(0.0, 1.0), 4).value())
-            .value("own", Type::int(0, 100).value().read_only())
+            .value("own", Type::int(0, 100).value().read_only().dont_save())
             .command("move", Command::new(CommandClass::Edit))
+            .command("moveLater", Command::new(CommandClass::Edit))
             .trigger("kick", Press::new().automate())
             .trigger("boom", Press::new().automate())
             .hold("grip", Press::new().automate())
@@ -121,8 +122,16 @@ impl Control for Behind {
             _ => {}
         }
     }
-    /// The only command, `move`.
-    fn command(&mut self, _name: &str, _args: &Value) -> Result<Value, PluginError> {
+    /// `move`, and `moveLater`, which answers first and moves in a thread of its own.
+    fn command(&mut self, name: &str, _args: &Value) -> Result<Value, PluginError> {
+        if name == "moveLater" {
+            let offset = self.offset.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                offset.put(vec![0.75]).unwrap();
+            });
+            return Ok(Value::Null);
+        }
         self.offset.put(vec![0.125])?;
         Ok(Value::Null)
     }
