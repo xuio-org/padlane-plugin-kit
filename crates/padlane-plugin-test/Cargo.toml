@@ -11,3 +11,14 @@ vst3.workspace = true
 serde_json.workspace = true
 hound.workspace = true
 libc.workspace = true
+
+[[bin]]
+name = "plugin-test"
+path = "src/main.rs"
+
+# Not an example for authors: the plugin with one fault per class that the tests must catch.
+# As an example it is built by `cargo test` and stays out of the library.
+[[example]]
+name = "broken"
+path = "tests/broken/plugin.rs"
+crate-type = ["cdylib"]
