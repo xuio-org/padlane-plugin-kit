@@ -4,6 +4,7 @@
 //! reads the newest one from [`Shared`]. The audio thread never sees half a value, never waits and never
 //! frees memory: old values are freed by the publishing side.
 use std::cell::UnsafeCell;
+use std::marker::PhantomData;
 use std::sync::atomic::{AtomicU8, Ordering::*};
 use std::sync::{Arc, Mutex};
 
@@ -34,17 +35,24 @@ impl<T> Clone for Publisher<T> {
     }
 }
 
-/// The reading end, for the audio thread.
+/// The reading end, for the audio thread. Two threads can share it only if they could share the value itself:
+///
+/// ```compile_fail
+/// fn needs_sync<T: Sync>() {}
+/// needs_sync::<padlane_plugin::shared::Shared<std::cell::Cell<u64>>>();
+/// ```
 pub struct Shared<T> {
     cells: Arc<Cells<T>>,
     mine: u8,
+    /// `current` lends the value, so this is `Sync` only if the value is.
+    value: PhantomData<T>,
 }
 
 /// A pair of ends that starts with `first`.
 pub fn shared<T: Send>(first: T) -> (Publisher<T>, Shared<T>) {
     let cells = [UnsafeCell::new(Some(first)), UnsafeCell::new(None), UnsafeCell::new(None)];
     let cells = Arc::new(Cells { cells, middle: AtomicU8::new(1) });
-    (Publisher { cells: cells.clone(), mine: Arc::new(Mutex::new(2)) }, Shared { cells, mine: 0 })
+    (Publisher { cells: cells.clone(), mine: Arc::new(Mutex::new(2)) }, Shared { cells, mine: 0, value: PhantomData })
 }
 
 impl<T: Send> Publisher<T> {

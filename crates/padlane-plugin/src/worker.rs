@@ -17,6 +17,7 @@ pub struct Clip {
     right: Vec<f32>,
     len: usize,
     job: u64,
+    flags: Arc<Flags>,
 }
 
 impl Clip {
@@ -27,6 +28,11 @@ impl Clip {
     /// The right channel.
     pub fn right(&self) -> &[f32] {
         &self.right[..self.len]
+    }
+    /// Does nobody wait for this work any more? Removing the plugin waits until the work returns, so work that can
+    /// take longer than about 50 ms asks between chunks and returns early.
+    pub fn cancelled(&self) -> bool {
+        self.flags.stop.load(Acquire)
     }
 }
 
@@ -60,14 +66,14 @@ impl<T: Send + 'static> Worker<T> {
         let (mut give_back, free) = ring(clips);
         let (jobs, mut todo) = ring::<Clip>(clips);
         let (publish, results) = shared(None);
+        let flags = Arc::new(Flags { stop: AtomicBool::new(false), finished: AtomicU64::new(0), panics: AtomicU64::new(0) });
         for _ in 0..clips {
             // Written once here, so that the audio thread doesn't touch these pages for the first time.
-            let mut clip = Clip { left: vec![1.0; frames], right: vec![1.0; frames], len: 0, job: 0 };
+            let mut clip = Clip { left: vec![1.0; frames], right: vec![1.0; frames], len: 0, job: 0, flags: flags.clone() };
             clip.left.fill(0.0);
             clip.right.fill(0.0);
             let _ = give_back.push(clip);
         }
-        let flags = Arc::new(Flags { stop: AtomicBool::new(false), finished: AtomicU64::new(0), panics: AtomicU64::new(0) });
         let f = flags.clone();
         let run = move || {
             while !f.stop.load(Acquire) {
@@ -224,5 +230,23 @@ mod tests {
         let good = w.send().unwrap();
         assert!(w.wait(good, Duration::from_secs(10)));
         assert_eq!(*w.latest().unwrap().1, 3.0);
+    }
+
+    #[test]
+    fn work_that_asks_ends_early_when_the_worker_goes() {
+        let (started, wait) = std::sync::mpsc::channel();
+        let mut w = Worker::new(8, 2, move |c| {
+            let start = Instant::now();
+            started.send(()).unwrap();
+            while !c.cancelled() && start.elapsed() < Duration::from_secs(10) {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        });
+        w.push(&[1.0], &[1.0]);
+        w.send().unwrap();
+        wait.recv().unwrap();
+        let start = Instant::now();
+        drop(w);
+        assert!(start.elapsed() < Duration::from_secs(5));
     }
 }

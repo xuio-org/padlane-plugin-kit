@@ -52,6 +52,7 @@ song unless it has `.dont_save()`.
 - The plugin connects to Padlane by itself and waits until somebody approves it in Padlane Host.
 - A command that may take longer than about 50 ms answers at once, works in a thread of the plugin's own and reports
   with an event. Switching the plugin off waits for a running command.
+- Work in a `Worker` that can take longer than about 50 ms asks `clip.cancelled()` between chunks and returns early.
 
 ## Rules for the manifest
 

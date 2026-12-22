@@ -271,8 +271,8 @@ impl Core {
         }
         let refuse = |core: &mut Core, code, text: String| core.refuse(id, instance, PluginError::new(code, text));
         let Some(id) = id else { return refuse(self, Code::BadArgs, format!("The request \"{op}\" has no id.")) };
-        let at_once = matches!(op, "manifest" | "trigger" | "hold" | "stream" | "unstream" | "set_label");
-        if !at_once && !matches!(op, "subscribe" | "unsubscribe" | "get_state" | "set" | "call") {
+        let at_once = matches!(op, "manifest" | "hold" | "stream" | "unstream" | "set_label");
+        if !at_once && !matches!(op, "subscribe" | "unsubscribe" | "get_state" | "set" | "trigger" | "call") {
             return refuse(self, Code::UnknownOp, format!("This plugin doesn't know the request \"{op}\"."));
         }
         let Some((who, i)) = who.and_then(|who| Some((who, self.insts.get_mut(&who)?))) else {

@@ -211,6 +211,18 @@ fn a_release_passes_when_everything_else_has_to_wait() {
 }
 
 #[test]
+fn a_trigger_comes_after_what_was_set_before_it() {
+    let mut t = Test::active();
+    let before = t.demo.store.get(t.id("slot"));
+    assert_eq!(t.ask(call(1, "peek")), [] as [Json; 0]);
+    t.ask(json!({"op": "set", "id": 2, "values": {"slot": 3}}));
+    t.ask(json!({"op": "trigger", "id": 3, "name": "roll"}));
+    assert_eq!((t.demo.store.get(t.id("slot")), t.demo.store.take_triggers(t.id("roll"))), (before, 0));
+    assert_eq!(answers(&t.finish()), [(1, "ok"), (2, "ok"), (3, "ok")]);
+    assert_eq!((t.demo.store.get(t.id("slot")), t.demo.store.take_triggers(t.id("roll"))), (3.0, 1));
+}
+
+#[test]
 fn a_forgotten_gesture_ends_after_10_s() {
     let mut t = Test::active();
     t.ask(depth(1, 0.1, json!("begin")));

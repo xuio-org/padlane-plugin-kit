@@ -503,6 +503,7 @@ impl Thread {
                 Err(_) => return false,
             };
             s.lines.take(&chunk[..n], |line| match line {
+                _ if self.core.out.is_stuck() => {} // `run` closes the connection
                 Some(line) => self.core.line(now_ns(), line),
                 None => self.core.line_too_long(),
             });

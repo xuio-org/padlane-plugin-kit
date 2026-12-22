@@ -2,6 +2,7 @@ use crate::value::json_number;
 use crate::{Code, Fit, Manifest, PluginError, Type, Value, MAX_VALUE_BYTES};
 use serde_json::{Map, Value as Json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering::*};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock, TryLockError};
 
@@ -399,7 +400,8 @@ impl Store {
         let s = self.slot(id);
         match &s.ty {
             Type::Int(range) | Type::Number(range) => match self.format(id) {
-                Some(own) => own(v),
+                // The author's code. A panic there must not reach whoever asks, such as the connection's thread.
+                Some(own) => catch_unwind(AssertUnwindSafe(|| own(v))).unwrap_or_else(|_| default_text(range, v)),
                 None => default_text(range, v),
             },
             Type::Choice { options } => options[s.nearest(v) as usize].clone(),

@@ -1,7 +1,7 @@
 //! The connection with real sockets, threads and time: what the transcripts and the tests of the core can't show.
 use padlane_link::transcript::FakeHost;
 use padlane_link::{Endpoint, Instance, Link, Status};
-use padlane_model::{Manifest, PluginError, Store, Value};
+use padlane_model::{Manifest, PluginError, Store, Type, Value};
 use serde_json::{json, Value as Json};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Arc;
@@ -38,7 +38,11 @@ impl Endpoint for Plug {
 
 impl Plug {
     fn new() -> Arc<Self> {
-        Arc::new(Plug { store: Store::new(Manifest::from_json(MANIFEST).unwrap()).unwrap(), finished: AtomicBool::new(false) })
+        Plug::with(Manifest::from_json(MANIFEST).unwrap())
+    }
+
+    fn with(manifest: Manifest) -> Arc<Self> {
+        Arc::new(Plug { store: Store::new(manifest).unwrap(), finished: AtomicBool::new(false) })
     }
 
     fn fill_is_on(&self) -> bool {
@@ -201,4 +205,42 @@ fn a_state_loaded_later_changes_the_label_and_not_the_id() {
     instance.loaded();
     assert_eq!(next(&mut host), json!({"ev": "info", "instance": id, "label": "Bass"}));
     assert_eq!((instance.id(), plug.store.extra("instance")), (id.clone(), Some(json!(id))));
+}
+
+#[test]
+fn a_panic_in_a_display_text_costs_only_the_text() {
+    let mut host = FakeHost::new().unwrap();
+    let (link, bad, good) = (Link::new(host.path()), Plug::new(), Plug::new());
+    let one = join(&link, &bad);
+    let_in(&mut host, &one);
+    let two = join(&link, &good);
+    let_in(&mut host, &two);
+    let depth = bad.store.id("depth").unwrap();
+    let text = bad.store.to_text(depth, 0.5);
+    bad.store.set_format(depth, |_| panic!("on purpose"));
+    assert_eq!(ask(&mut host, &one, json!({"op": "subscribe"}))["ev"], "ok");
+    assert_eq!(bad.store.to_text(depth, 0.5), text);
+    assert_eq!(ask(&mut host, &two, json!({"op": "subscribe"}))["ev"], "ok");
+}
+
+#[test]
+fn nothing_more_is_answered_once_too_much_waits() {
+    let mut host = FakeHost::new().unwrap();
+    let big = |i| format!("big{i:02}");
+    let list = || Type::list(Type::text(1024), 64).value();
+    let plug = Plug::with((0..40).fold(Manifest::from_json(MANIFEST).unwrap(), |m, i| m.value(&big(i), list())));
+    for i in 0..40 {
+        plug.store.put(plug.store.id(&big(i)).unwrap(), vec!["x".repeat(1000); 60]).unwrap();
+    }
+    let depth = plug.store.id("depth").unwrap();
+    plug.store.set(depth, 0.25);
+    let link = Link::new(host.path());
+    let instance = join(&link, &plug);
+    let_in(&mut host, &instance);
+    // One piece, so that the plugin reads all of it at once. Every state has more than 2 MB.
+    let state = json!({"op": "get_state", "id": 1, "instance": instance.id()}).to_string();
+    let set = json!({"op": "set", "id": 2, "instance": instance.id(), "values": {"depth": 0.75}}).to_string();
+    host.send_raw([vec![state; 8], vec![set]].concat().join("\n").as_bytes()).unwrap();
+    until("off", || instance.status() == Status::Off);
+    assert_eq!(plug.store.get(depth), 0.25);
 }
