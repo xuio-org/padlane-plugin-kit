@@ -2,9 +2,10 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::time::{Duration, Instant};
 
-use padlane_plugin_test::{endurance, null_test, onsets, stage, stay_alone, Audio, Error, Host, Render, Result, Script, INFINITE_TAIL};
+use padlane_plugin_test::{endurance, null_test, onsets, stage, stay_alone, Audio, Error, Host, Render, Result, Run, Script, INFINITE_TAIL};
 use serde_json::{json, Value};
 
 const HELP: &str = "\
@@ -31,6 +32,11 @@ plugin-test runs a VST3 plugin without a DAW and checks what it plays.
       Everything a plugin must survive before it goes on a stage, in about a minute.
       --part <name> (more than once), --strict (notes are failures too), --limit 50 (percent of a block's time),
       --seed 1, --timeout 120 (seconds per part), --jobs <n>
+  plugin-test run <plugin.vst3 or library>
+      Keeps the plugin running outside a DAW until Ctrl-C, so that you can control it through the link.
+      --for <seconds>, --count 1 (instances), --tempo 120, --stop (the transport stands still), --block 512, --rate 48000
+      It connects to the socket in PADLANE_PLUGINS_SOCK. Without that it needs --real-host: then it talks to the
+      Padlane Host that runs on this Mac.
 
 For all: --json for machines, --class <name> if the bundle has more than one plugin.
 Exit code 0 = everything passed, 1 = something failed, 2 = it couldn't be tested.
@@ -44,7 +50,7 @@ struct Args {
 
 impl Args {
     fn new(words: impl Iterator<Item = String>) -> Args {
-        const SWITCHES: [&str; 6] = ["json", "compensate", "live", "strict", "help", "version"];
+        const SWITCHES: [&str; 8] = ["stop", "real-host", "json", "compensate", "live", "strict", "help", "version"];
         let (mut plain, mut options, mut words) = (vec![], vec![], words);
         while let Some(w) = words.next() {
             match w.strip_prefix("--") {
@@ -106,7 +112,10 @@ fn main() -> ExitCode {
         stage::child(name, Path::new(plugin), limit.parse().unwrap_or(0.5), seed.parse().unwrap_or(1), class.first().map(String::as_str));
         return ExitCode::SUCCESS;
     }
-    stay_alone();
+    // `run` is the only one that wants to be heard, and says itself by whom.
+    if command != "run" {
+        stay_alone();
+    }
     let as_json = args.switch("json");
     let result = match command.as_str() {
         "info" => info(args),
@@ -116,6 +125,7 @@ fn main() -> ExitCode {
         "compare" => compare(args),
         "endurance" => endure(args, as_json),
         "stage" => stage_test(args),
+        "run" => keep_running(args, as_json),
         other => Err(Error(format!("\"{other}\" is no command. See plugin-test --help."))),
     };
     match result {
@@ -295,4 +305,60 @@ fn stage_test(mut args: Args) -> Result<Outcome> {
     let failed = parts.iter().filter(|p| !p.passed()).count();
     lines.push(if failed == 0 { format!("Passed: all {} parts.", parts.len()) } else { format!("Failed: {failed} of {} parts.", parts.len()) });
     Ok(Outcome { ok: failed == 0, text: lines.join("\n"), json: json!({"parts": parts.iter().map(|p| p.json()).collect::<Vec<_>>()}) })
+}
+
+/// Set by Ctrl-C and by a polite `kill`.
+static STOP: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn stop(signal: libc::c_int) {
+    STOP.store(true, Relaxed);
+    // SAFETY: allowed in a signal handler. The second Ctrl-C ends the program at once, if the plugin hangs.
+    unsafe { libc::signal(signal, libc::SIG_DFL) };
+}
+
+fn keep_running(mut args: Args, quiet: bool) -> Result<Outcome> {
+    let path = args.file("The plugin")?;
+    let d = Run::default();
+    let how = Run {
+        class: args.text("class")?,
+        count: args.number("count")?.unwrap_or(d.count),
+        block: args.number("block")?.unwrap_or(d.block),
+        sample_rate: args.number("rate")?.unwrap_or(d.sample_rate),
+        tempo: args.number("tempo")?.unwrap_or(d.tempo),
+        playing: !args.switch("stop"),
+    };
+    let seconds = args.number::<f64>("for")?;
+    let real = args.switch("real-host");
+    args.end()?;
+    let socket = match std::env::var_os("PADLANE_PLUGINS_SOCK").filter(|s| !s.is_empty()) {
+        Some(s) => PathBuf::from(s),
+        None if real => {
+            let home = std::env::var_os("HOME").ok_or_else(|| Error("HOME is not set.".into()))?;
+            let s = Path::new(&home).join("Library/Application Support/Padlane/plugins.sock");
+            // Loading a plugin points it away from the real Host, unless a path is set.
+            std::env::set_var("PADLANE_PLUGINS_SOCK", &s);
+            s
+        }
+        None => {
+            return Err(Error(
+                "PADLANE_PLUGINS_SOCK is not set, so the plugin would talk to the real Padlane Host on this Mac. \
+                 If you want that, add --real-host. If not, set PADLANE_PLUGINS_SOCK to the socket of your test."
+                    .into(),
+            ))
+        }
+    };
+    let host = Host::load(path)?;
+    // SAFETY: the handler only touches an atomic and calls signal().
+    unsafe {
+        libc::signal(libc::SIGINT, stop as *const () as libc::sighandler_t);
+        libc::signal(libc::SIGTERM, stop as *const () as libc::sighandler_t);
+    }
+    if !quiet {
+        let end = seconds.map_or("Ctrl-C ends it.".to_string(), |s| format!("It ends after {s} s or with Ctrl-C."));
+        println!("Socket: {}\n{} x {} running. {end}", socket.display(), how.count, how.class.as_deref().unwrap_or(&host.classes()[0].name));
+    }
+    let start = Instant::now();
+    padlane_plugin_test::run(&host, &how, || !STOP.load(Relaxed) && seconds.is_none_or(|s| start.elapsed().as_secs_f64() < s))?;
+    let ran = start.elapsed().as_secs_f64();
+    Ok(Outcome { ok: true, text: format!("Stopped after {ran:.1} s."), json: json!({"socket": socket, "seconds": ran, "count": how.count}) })
 }

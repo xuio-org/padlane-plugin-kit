@@ -18,6 +18,7 @@
 //! | [`Render`], [`Script`] | WAV in, WAV out, with a timeline of what the DAW and the player do |
 //! | [`null_test`], [`onsets`] | compare results |
 //! | [`endurance`] | many instances in real time |
+//! | [`run()`] | keep a plugin running, to talk to it through the link |
 //! | [`stage`] | everything a plugin must survive before it goes on a stage |
 //!
 //! Only macOS for now: that is where bundles are loaded through CoreFoundation.
@@ -30,6 +31,7 @@ mod com;
 pub mod endurance;
 mod host;
 mod render;
+mod run;
 mod script;
 pub mod stage;
 mod system;
@@ -38,6 +40,7 @@ pub use audio::{compare_onsets, null_test, onsets, Audio, Difference, Null, Rand
 pub use com::Edit;
 pub use host::{Block, ClassInfo, Host, Instance, Note, Param, Setup, State, INFINITE_TAIL};
 pub use render::{Compared, Render, Rendered};
+pub use run::{run, Run};
 pub use script::{Action, Script, Step, Transport};
 pub use system::stay_alone;
 

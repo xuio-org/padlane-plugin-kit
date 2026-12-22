@@ -35,7 +35,7 @@ extern "C" {
 }
 
 /// The loaded code. It is unloaded when the last instance and the host are gone.
-/// For a plugin inside this program, `code` and `bundle` are null.
+/// For a plugin inside this program, `code` and `bundle` are null; for a library without a bundle, `bundle` is null.
 struct Module {
     code: *mut c_void,
     bundle: *const c_void,
@@ -59,7 +59,9 @@ impl Drop for Module {
                 exit();
             }
             libc::dlclose(self.code);
-            CFRelease(self.bundle);
+            if !self.bundle.is_null() {
+                CFRelease(self.bundle);
+            }
         }
     }
 }
@@ -97,6 +99,8 @@ pub struct Host {
 
 impl Host {
     /// Loads a `.vst3` bundle and reads which plugins are in it. No instance is made yet.
+    ///
+    /// A library as cargo builds it (`target/debug/libmy_plugin.dylib`) works too, for a quick try without a bundle.
     pub fn load(path: impl AsRef<Path>) -> Result<Host> {
         system::stay_alone();
         let path = path.as_ref();
@@ -106,6 +110,9 @@ impl Host {
         // that VST3 defines for macOS bundles.
         unsafe {
             let raw = full.as_os_str().as_bytes();
+            if full.is_file() {
+                return Host::open(CString::new(raw).map_err(|_| err(format!("{shown} is no usable path.")))?, ptr::null(), full);
+            }
             let url = CFURLCreateFromFileSystemRepresentation(ptr::null(), raw.as_ptr(), raw.len() as isize, 1);
             let bundle = if url.is_null() { ptr::null() } else { CFBundleCreate(ptr::null(), url) };
             if !url.is_null() {
@@ -124,10 +131,24 @@ impl Host {
                 CFRelease(bundle);
                 return Err(err(format!("{shown} has no program inside (Contents/MacOS, named in Info.plist).")));
             }
-            let code = libc::dlopen(file.as_ptr() as *const c_char, libc::RTLD_NOW | libc::RTLD_LOCAL);
+            Host::open(std::ffi::CStr::from_ptr(file.as_ptr() as *const c_char).to_owned(), bundle, full)
+        }
+    }
+
+    /// Loads the code itself. Takes over `bundle`, which is null for a library without one.
+    ///
+    /// # Safety
+    /// `bundle` is null or a CFBundle that the caller owns.
+    unsafe fn open(file: CString, bundle: *const c_void, full: PathBuf) -> Result<Host> {
+        let shown = full.display();
+        // SAFETY: the symbols have the types that VST3 defines for macOS bundles.
+        unsafe {
+            let code = libc::dlopen(file.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
             if code.is_null() {
                 let why = std::ffi::CStr::from_ptr(libc::dlerror()).to_string_lossy().into_owned();
-                CFRelease(bundle);
+                if !bundle.is_null() {
+                    CFRelease(bundle);
+                }
                 return Err(err(format!("{shown} can't be loaded: {why}")));
             }
             let mut module = Module { code, bundle, factory: None };

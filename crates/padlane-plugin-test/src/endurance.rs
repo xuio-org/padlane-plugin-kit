@@ -76,8 +76,8 @@ pub struct Endured {
 }
 
 #[derive(Default)]
-struct Shared {
-    stop: AtomicBool,
+pub(crate) struct Shared {
+    pub(crate) stop: AtomicBool,
     blocks: AtomicU64,
     busy_ns: AtomicU64,
     slowest_ns: AtomicU64,
@@ -106,7 +106,7 @@ pub fn run(host: &Host, how: &Endurance, mut each: impl FnMut(&Moment)) -> Resul
     let (mut memory, mut log) = (Vec::<(f64, f64)>::new(), Vec::<Moment>::new());
     let every = (how.seconds / 20.0).clamp(0.25, 60.0);
     let groups = std::thread::scope(|s| {
-        let running: Vec<_> = groups.into_iter().map(|g| s.spawn(|| play(g, how, &shared))).collect();
+        let running: Vec<_> = groups.into_iter().map(|g| s.spawn(|| play(g, (how.block, how.sample_rate), &Script::default(), &shared))).collect();
         let mut last = (0.0, cpu_start);
         loop {
             let wait = (how.seconds - start.elapsed().as_secs_f64()).clamp(0.0, (every / 4.0).min(1.0));
@@ -171,29 +171,29 @@ fn median(mut v: Vec<f64>) -> f64 {
 }
 
 /// One audio thread: all its instances, block after block, at the pace of real time.
-fn play(mut plugins: Vec<Instance>, how: &Endurance, shared: &Shared) -> Vec<Instance> {
-    let period = Duration::from_secs_f64(how.block as f64 / how.sample_rate);
+pub(crate) fn play(mut plugins: Vec<Instance>, (block_size, rate): (usize, f64), script: &Script, shared: &Shared) -> Vec<Instance> {
+    let period = Duration::from_secs_f64(block_size as f64 / rate);
     system::become_audio_thread(period.as_secs_f64());
     // One second of noise with a hit every quarter, over and over.
-    let frames = (how.sample_rate as usize / how.block).max(1) * how.block;
-    let mut sound = Audio::signal(Signal::Noise, how.sample_rate, frames);
+    let frames = (rate as usize / block_size).max(1) * block_size;
+    let mut sound = Audio::signal(Signal::Noise, rate, frames);
     let quarter = (frames / 4).max(1);
     for ch in &mut sound.channels {
         ch.iter_mut().enumerate().for_each(|(i, x)| *x *= 1.0 - (i % quarter) as f32 / quarter as f32);
     }
-    let transport = Transport::new(&Script::default(), how.sample_rate);
+    let transport = Transport::new(script, rate);
     let (mut at, mut next) = (0u64, Clock::now());
     while !shared.stop.load(Relaxed) {
         let from = at as usize % frames;
-        let input = [&sound.channels[0][from..from + how.block], &sound.channels[1][from..from + how.block]];
+        let input = [&sound.channels[0][from..from + block_size], &sound.channels[1][from..from + block_size]];
         // Instruments get a short note at every hit.
         let key = |offset, on| Note { offset, pitch: 60, velocity: 0.8, on };
-        let near = |p: usize| (p >= from && p < from + how.block).then(|| p - from);
+        let near = |p: usize| (p >= from && p < from + block_size).then(|| p - from);
         let hit = (0..4).find_map(|q| near(q * quarter)).map(|o| key(o, true));
         let lift = (0..4).find_map(|q| near(q * quarter + quarter / 2)).map(|o| key(o, false));
         let mut notes: Vec<Note> = hit.into_iter().chain(lift).collect();
         notes.sort_by_key(|n| n.offset);
-        let block = Block { frames: how.block, input: &input, notes: &notes, context: Some(transport.context(at)), ..Block::default() };
+        let block = Block { frames: block_size, input: &input, notes: &notes, context: Some(transport.context(at)), ..Block::default() };
         let mut busy = Duration::ZERO;
         let mut finite = true;
         for p in &mut plugins {
@@ -205,9 +205,9 @@ fn play(mut plugins: Vec<Instance>, how: &Endurance, shared: &Shared) -> Vec<Ins
             }
             finite &= (0..p.channels().1).all(|c| p.output(c).iter().all(|x| x.is_finite()));
         }
-        at += how.block as u64;
+        at += block_size as u64;
         // The first blocks fill caches and touch new memory; a DAW plays them before anyone listens.
-        if at > 10 * how.block as u64 {
+        if at > 10 * block_size as u64 {
             shared.slowest_ns.fetch_max(busy.as_nanos() as u64, Relaxed);
             shared.late.fetch_add((busy > period) as u64, Relaxed);
         }

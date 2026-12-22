@@ -13,7 +13,7 @@ To write a plugin, copy `templates/plugin` and read its `README.md`. `examples/g
 
 ## Test a plugin without a DAW
 
-`padlane-plugin-test` loads any VST3 plugin for macOS, plays through it and checks the result. It never talks to a running Padlane Host.
+`padlane-plugin-test` loads any VST3 plugin for macOS, plays through it and checks the result. Only `run --real-host` talks to a running Padlane Host.
 
     cargo run --release -p padlane-plugin-test -- stage "path/to/My Gain.vst3"
 
@@ -26,6 +26,7 @@ To write a plugin, copy `templates/plugin` and read its `README.md`. `examples/g
 | `compare <plugin>` | renders the same with blocks of 64, 128 and 512 samples: every hit must stay in its place |
 | `endurance <plugin>` | 8 instances in real time for a minute: CPU, memory, late blocks |
 | `stage <plugin>` | what a plugin must survive: 50 loads, every block size, four sample rates, NaN, random parameters, saving |
+| `run <plugin>` | keeps it running until Ctrl-C, to control it through the link: set `PADLANE_PLUGINS_SOCK`, or `--real-host` for the Padlane Host on this Mac |
 
 `plugin-test --help` lists the options. `--json` gives an answer for machines. The exit code is 0 if everything passed, 1 if something failed, 2 if it couldn't be tested. `stage` also gives notes: things that may be intended. With `--strict` they are failures.
 
