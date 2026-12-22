@@ -144,6 +144,7 @@ impl Slot {
 }
 
 type Listener = Arc<dyn Fn(Id, Origin) + Send + Sync>;
+type Wake = Arc<dyn Fn() + Send + Sync>;
 type Format = Arc<dyn Fn(f64) -> String + Send + Sync>;
 
 /// The one owner of a plugin's state.
@@ -174,6 +175,7 @@ pub struct Store {
     writer: Mutex<()>,
     control: Mutex<Control>,
     listeners: RwLock<Vec<Listener>>,
+    wake: RwLock<Option<Wake>>,
     formats: RwLock<HashMap<Id, Format>>,
     /// Held while the listeners run, so that they run one after the other.
     telling: Mutex<()>,
@@ -236,6 +238,7 @@ impl Store {
             writer: Mutex::new(()),
             control: Mutex::new(control),
             listeners: RwLock::new(Vec::new()),
+            wake: RwLock::new(None),
             formats: RwLock::new(HashMap::new()),
             telling: Mutex::new(()),
         }))
@@ -513,7 +516,7 @@ impl Store {
         let rev = self.rev();
         drop(c);
         drop(writer);
-        self.tell();
+        self.done();
         let values = taken.into_iter().map(|(id, v)| (self.name(id).to_string(), v)).collect();
         Ok(State { rev, text: self.texts(&values), values })
     }
@@ -536,7 +539,7 @@ impl Store {
         let rev = self.rev();
         drop(c);
         drop(writer);
-        self.tell();
+        self.done();
         Ok(rev)
     }
 
@@ -621,7 +624,7 @@ impl Store {
         }
         let rev = self.rev();
         drop(c);
-        self.tell();
+        self.done();
         Ok(rev)
     }
 
@@ -632,7 +635,7 @@ impl Store {
             self.count_holder(id, false);
         }
         drop(c);
-        self.tell();
+        self.done();
     }
 
     fn count_holder(&self, id: Id, more: bool) {
@@ -653,6 +656,19 @@ impl Store {
     /// from the store: several changes may come as one call, and the last call always sees the newest value.
     pub fn on_change(&self, listener: impl Fn(Id, Origin) + Send + Sync + 'static) {
         self.listeners.write().unwrap_or_else(|e| e.into_inner()).push(Arc::new(listener));
+    }
+
+    /// The connection to Padlane is woken with this after every change on the control side. There is only one.
+    pub fn set_wake(&self, wake: Option<Arc<dyn Fn() + Send + Sync>>) {
+        *self.wake.write().unwrap_or_else(|e| e.into_inner()) = wake;
+    }
+
+    fn done(&self) {
+        self.tell();
+        let wake = self.wake.read().unwrap_or_else(|e| e.into_inner()).clone();
+        if let Some(wake) = wake {
+            wake();
+        }
     }
 
     /// Tells the listeners what they don't know yet. Call it regularly on the control side: the audio thread can't.
@@ -726,7 +742,7 @@ impl Store {
         c.extra = extra;
         drop(c);
         drop(writer);
-        self.tell();
+        self.done();
         Ok(())
     }
 

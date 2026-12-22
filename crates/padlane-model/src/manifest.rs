@@ -305,25 +305,35 @@ impl Command {
 
     /// Checks the arguments of a call. The result is an object; arguments that weren't given are missing in it.
     pub fn check_args(&self, args: &Value) -> Result<Value, PluginError> {
-        let empty = BTreeMap::new();
-        let given = match args {
-            Value::Null => &empty,
-            Value::Object(o) => o,
-            _ => return Err(PluginError::new(Code::BadArgs, "args must be an object.")),
-        };
-        if let Some(k) = given.keys().find(|k| !self.args.iter().any(|(n, _)| n == *k)) {
-            return Err(PluginError::new(Code::BadArgs, format!("There is no argument \"{k}\".")));
-        }
-        let mut out = BTreeMap::new();
-        for (name, field) in &self.args {
-            match given.get(name) {
-                Some(v) => drop(out.insert(name.clone(), field.ty.take(v, Fit::Strict, name)?)),
-                None if field.required => return Err(PluginError::new(Code::BadArgs, format!("The argument {name} is missing."))),
-                None => {}
-            }
-        }
-        Ok(Value::Object(out))
+        check_fields("argument", &self.args, args)
     }
+
+    /// Checks what the command answers. `Null` is an answer without data.
+    pub fn check_reply(&self, reply: &Value) -> Result<Value, PluginError> {
+        check_fields("reply field", &self.reply, reply)
+    }
+}
+
+fn check_fields(what: &str, fields: &[(String, Field)], given: &Value) -> Result<Value, PluginError> {
+    let bad = |msg: String| Err(PluginError::new(Code::BadArgs, msg));
+    let empty = BTreeMap::new();
+    let given = match given {
+        Value::Null => &empty,
+        Value::Object(o) => o,
+        _ => return bad(format!("There must be an object with every {what}.")),
+    };
+    if let Some(k) = given.keys().find(|k| !fields.iter().any(|(n, _)| n == *k)) {
+        return bad(format!("There is no {what} \"{k}\"."));
+    }
+    let mut out = BTreeMap::new();
+    for (name, field) in fields {
+        match given.get(name) {
+            Some(v) => drop(out.insert(name.clone(), field.ty.take(v, Fit::Strict, name)?)),
+            None if field.required => return bad(format!("The {what} {name} is missing.")),
+            None => {}
+        }
+    }
+    Ok(Value::Object(out))
 }
 
 /// Something that happened, with its data.
@@ -344,6 +354,13 @@ impl Event {
     pub fn doc(mut self, doc: &str) -> Self {
         self.doc = Some(doc.into());
         self
+    }
+}
+
+impl Event {
+    /// Checks the data of an event.
+    pub fn check(&self, data: &Value) -> Result<Value, PluginError> {
+        check_fields("event field", &self.fields, data)
     }
 }
 

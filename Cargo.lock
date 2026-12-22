@@ -181,6 +181,7 @@ dependencies = [
  "libc",
  "padlane-model",
  "serde_json",
+ "uuid",
 ]
 
 [[package]]
