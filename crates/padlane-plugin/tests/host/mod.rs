@@ -153,6 +153,16 @@ pub struct Input {
     pub context: Option<ProcessContext>,
 }
 
+/// Tests never talk to a Padlane Host that happens to run on this Mac.
+fn stay_alone() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        if std::env::var_os("PADLANE_PLUGINS_SOCK").is_none() {
+            std::env::set_var("PADLANE_PLUGINS_SOCK", "/var/empty/nobody.sock");
+        }
+    });
+}
+
 /// A loaded library.
 pub struct Library {
     factory: ComPtr<IPluginFactory>,
@@ -163,12 +173,14 @@ pub struct Library {
 impl Library {
     /// A plugin that is part of the test.
     pub fn inside<P: padlane_plugin::Plugin>() -> Library {
+        stay_alone();
         // SAFETY: the function answers an owned factory.
         let factory = unsafe { ComPtr::from_raw(padlane_plugin::vst::factory::<P>().cast()) };
         Library { factory: factory.expect("a factory"), lib: None }
     }
 
     pub fn load(path: &Path) -> Library {
+        stay_alone();
         // SAFETY: we built the library; its entry points have the VST3 signatures.
         unsafe {
             let lib = libloading::Library::new(path).expect("the library loads");

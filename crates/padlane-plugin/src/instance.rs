@@ -5,6 +5,7 @@
 use crate::core::{lock, Block, Core, OutCell, Outbox, RawEvent};
 use crate::guard::{audio, ffi};
 use crate::handles::{Reason, Setup};
+use crate::padlane::{Padlane, Post};
 use crate::plugin::{Audio, Context, Control, Plugin};
 use crate::ring::{ring, Receiver, Sender};
 use crate::transport::{HostTime, Transport};
@@ -117,21 +118,13 @@ struct Behind<P: Plugin> {
     built: Rate,
 }
 
-/// The answer to a command, called once on the control thread.
-pub type Reply = Box<dyn FnOnce(Result<Value, PluginError>) + Send>;
-
-enum Task {
-    // Sent by `Instance::call`.
-    #[allow(dead_code)]
-    Call(String, Value, Reply),
-    Stop,
-}
-
-struct Inner<P: Plugin> {
-    core: Arc<Core>,
+/// What the threads beside the sound share.
+pub struct Inner<P: Plugin> {
+    pub core: Arc<Core>,
     behind: Mutex<Option<Behind<P>>>,
     /// Called on the control thread every tick, to pass changes on to Live.
     tell_live: Box<dyn Fn() + Send + Sync>,
+    pub post: Post,
 }
 
 pub struct Instance<P: Plugin> {
@@ -140,14 +133,16 @@ pub struct Instance<P: Plugin> {
     pub side: Mutex<Option<Side<P>>>,
     inner: Arc<Inner<P>>,
     rate: Mutex<Rate>,
-    thread: Mutex<Option<(mpsc::Sender<Task>, JoinHandle<()>)>>,
+    /// Dropping the sender ends the thread.
+    thread: Mutex<Option<(mpsc::Sender<()>, JoinHandle<()>)>>,
+    pub padlane: Padlane,
 }
 
 impl<P: Plugin> Instance<P> {
     pub fn new(core: Arc<Core>, tell_live: Box<dyn Fn() + Send + Sync>) -> Self {
-        let inner = Arc::new(Inner { core: core.clone(), behind: Mutex::new(None), tell_live });
+        let inner = Arc::new(Inner { core: core.clone(), behind: Mutex::new(None), tell_live, post: Post::default() });
         let rate = Mutex::new(Rate { sample_rate: 44100.0, max_block: 1024, offline: false });
-        Instance { core, side: Mutex::new(None), inner, rate, thread: Mutex::new(None) }
+        Instance { core, side: Mutex::new(None), inner, rate, thread: Mutex::new(None), padlane: Padlane::default() }
     }
 
     /// The host says how it wants the sound. It counts from the next [`activate`](Self::activate).
@@ -158,6 +153,7 @@ impl<P: Plugin> Instance<P> {
             self.core.store.release_all_remote();
             self.core.store.end_gestures(&self.core.store.open_gestures());
         }
+        self.padlane.set_rate(rate);
     }
 
     pub fn rate(&self) -> Rate {
@@ -216,41 +212,43 @@ impl<P: Plugin> Instance<P> {
     fn start_thread(&self) {
         let mut thread = lock(&self.thread);
         if thread.is_none() {
-            let (tasks, todo) = mpsc::channel();
+            let (running, stopped) = mpsc::channel::<()>();
             let inner = self.inner.clone();
-            let run = move || loop {
-                match todo.recv_timeout(TICK) {
-                    Ok(Task::Call(name, args, reply)) => reply(inner.call(&name, &args)),
-                    Err(mpsc::RecvTimeoutError::Timeout) => {}
-                    _ => return,
+            let run = move || {
+                while stopped.recv_timeout(TICK) == Err(mpsc::RecvTimeoutError::Timeout) {
+                    inner.tick();
                 }
-                inner.tick();
             };
             match std::thread::Builder::new().name("padlane-control".into()).spawn(run) {
-                Ok(handle) => *thread = Some((tasks, handle)),
+                Ok(handle) => *thread = Some((running, handle)),
                 Err(e) => self.core.log(true, format!("The control thread didn't start: {e}")),
             }
         }
     }
 
-    /// Runs a command of the manifest on the control thread.
-    #[allow(dead_code)] // The link to the outside calls it; until then only the tests do.
-    pub fn call(&self, name: &str, args: Value, reply: Reply) {
-        let task = Task::Call(name.into(), args, reply);
-        let unsent = match &*lock(&self.thread) {
-            Some((tasks, _)) => tasks.send(task).err().map(|e| e.0),
-            None => Some(task),
-        };
-        if let Some(Task::Call(_, _, reply)) = unsent {
-            reply(Err(not_started()));
-        }
+    /// Joins the connection to Padlane.
+    pub fn join(&self) {
+        self.padlane.join(&self.inner, self.rate());
     }
 
-    /// Ends the control thread. Waits for a command that is still running.
+    pub fn load(&self, saved: &str) -> Result<(), PluginError> {
+        self.core.load(saved)?;
+        self.padlane.loaded();
+        Ok(())
+    }
+
+    /// Runs a command of the manifest, without a connection.
+    #[cfg(test)]
+    pub fn call(&self, name: &str, args: &Value) -> Result<Value, PluginError> {
+        self.inner.call(name, args)
+    }
+
+    /// Leaves Padlane and ends the control thread. Waits for a command that is still running.
     pub fn stop(&self) {
+        self.padlane.leave();
         let thread = lock(&self.thread).take();
-        if let Some((tasks, handle)) = thread {
-            let _ = tasks.send(Task::Stop);
+        if let Some((running, handle)) = thread {
+            drop(running);
             let _ = handle.join();
         }
     }
@@ -284,7 +282,8 @@ impl<P: Plugin> Inner<P> {
         built.ok()
     }
 
-    fn call(&self, name: &str, args: &Value) -> Result<Value, PluginError> {
+    #[cfg_attr(not(feature = "padlane"), allow(dead_code))] // then there is nobody who calls
+    pub fn call(&self, name: &str, args: &Value) -> Result<Value, PluginError> {
         let Some(command) = self.core.store.manifest().find_command(name) else {
             return Err(PluginError::new(Code::UnknownName, format!("There is no command {name}.")));
         };
@@ -315,6 +314,7 @@ impl<P: Plugin> Inner<P> {
             }
         }
         (self.tell_live)();
+        self.post.send(core);
     }
 
     /// Builds a new pair after a panic, unless that happened too often.

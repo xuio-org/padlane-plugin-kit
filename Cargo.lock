@@ -201,9 +201,9 @@ dependencies = [
  "assert_no_alloc",
  "libc",
  "libloading",
+ "padlane-link",
  "padlane-model",
  "serde_json",
- "uuid",
  "vst3",
 ]
 

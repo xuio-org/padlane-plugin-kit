@@ -3,7 +3,7 @@ use crate::clock::{now_ns, Clock};
 use crate::guard::panic_text;
 use crate::ring::{ring, Receiver, Sender};
 use crate::text::wstr;
-use crate::track::{claim_instance_id, release_instance_id, Track};
+use crate::track::Track;
 use padlane_model::*;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -23,11 +23,6 @@ const MAX_WAITING: usize = 256;
 /// A poisoned lock is used as it is: nothing in here leaves data half changed.
 pub(crate) fn lock<T: ?Sized>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-/// The id of a parameter in Live, made from its name. So the order in the manifest may change, the name may not.
-pub fn param_id(name: &str) -> u32 {
-    name.bytes().fold(0x811c_9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193)) & 0x7fff_ffff
 }
 
 /// The id of the plugin class, made from the manifest's `kind`.
@@ -436,7 +431,6 @@ pub struct Core {
     events: Mutex<VecDeque<SentEvent>>,
     log: Mutex<VecDeque<LogLine>>,
     track: Mutex<Track>,
-    instance: Mutex<String>,
     /// It was active once: from then on Padlane may know it by its id.
     pub was_active: AtomicBool,
 }
@@ -452,7 +446,7 @@ impl Core {
             let title = label.clone().unwrap_or_else(|| title(name));
             let empty = std::array::from_fn(|_| AtomicU64::new(0));
             let (shown, next_echo) = (AtomicU64::new(NOTHING), AtomicUsize::new(0));
-            params.push((name.to_string(), Param { id: id(name), vst: param_id(name), title, steps, default, kind, shown, echoes: empty, next_echo }));
+            params.push(Param { id: id(name), vst: param_id(name), title, steps, default, kind, shown, echoes: empty, next_echo });
         };
         for (name, v) in &m.values {
             types.insert(id(name), v.ty.clone());
@@ -473,13 +467,8 @@ impl Core {
         for (name, p) in m.holds.iter().filter(|(_, p)| p.automate) {
             add(name, &p.label, ParamKind::Hold, 1, 0.0);
         }
-        let mut by_vst: Vec<_> = params.iter().enumerate().map(|(i, (_, p))| (p.vst, i)).collect();
+        let mut by_vst: Vec<_> = params.iter().enumerate().map(|(i, p)| (p.vst, i)).collect();
         by_vst.sort_unstable();
-        if let Some(w) = by_vst.windows(2).find(|w| w[0].0 == w[1].0) {
-            let (a, b) = (&params[w[0].1].0, &params[w[1].1].0);
-            return Err(format!("{a} and {b} would get the same parameter id in Live. Rename one of them."));
-        }
-        let params: Vec<Param> = params.into_iter().map(|(_, p)| p).collect();
 
         let news = Arc::new(News::default());
         let (told, weak) = (news.clone(), Arc::downgrade(&store));
@@ -509,7 +498,6 @@ impl Core {
             events: Mutex::default(),
             log: Mutex::default(),
             track: Mutex::default(),
-            instance: Mutex::new(claim_instance_id(None, None)),
             was_active: AtomicBool::new(false),
             store: store.clone(),
         }))
@@ -613,26 +601,17 @@ impl Core {
         edit(&mut lock(&self.track));
     }
 
-    /// Which instance this is. Stays the same when the set is saved and opened again.
-    pub fn instance(&self) -> String {
-        lock(&self.instance).clone()
-    }
-
     pub fn save(&self) -> String {
-        self.store.set_extra("instance", self.instance().into());
         self.store.save()
     }
 
     pub fn load(&self, saved: &str) -> Result<(), PluginError> {
+        // Once it was active it keeps its id, even if the state came from another instance.
+        let id = self.store.extra("instance").filter(|_| self.was_active.load(Acquire));
         self.store.load(saved)?;
-        let mut instance = lock(&self.instance);
-        // Later it keeps its id, even if the state came from another instance.
-        if !self.was_active.load(Acquire) {
-            let want = self.store.extra("instance").and_then(|v| v.as_str().map(String::from));
-            let id = claim_instance_id(Some(&instance), want.as_deref().or(Some(&instance)));
-            *instance = id;
+        if let Some(id) = id {
+            self.store.set_extra("instance", id);
         }
-        self.store.set_extra("instance", instance.clone().into());
         Ok(())
     }
 
@@ -673,12 +652,6 @@ impl Core {
     }
 }
 
-impl Drop for Core {
-    fn drop(&mut self) {
-        release_instance_id(&lock(&self.instance));
-    }
-}
-
 /// "filterCutoff" and "filter_cutoff" are shown as "Filter Cutoff".
 fn title(name: &str) -> String {
     let mut out = String::new();
@@ -706,9 +679,7 @@ mod tests {
 
     #[test]
     fn ids_and_titles_come_from_names() {
-        assert_eq!(param_id(""), 0x811c_9dc5 & 0x7fff_ffff);
-        assert_eq!(param_id("a"), 0xe40c_292c & 0x7fff_ffff); // published FNV-1a values
-        assert_eq!(class_id("a"), 0xd228_cb69_6f1a_8caf_7891_2b70_4e4a_8964u128.to_be_bytes());
+        assert_eq!(class_id("a"), 0xd228_cb69_6f1a_8caf_7891_2b70_4e4a_8964u128.to_be_bytes()); // a published FNV-1a value
         assert_eq!(title("filterCutoff"), "Filter Cutoff");
         assert_eq!(title("mix_2"), "Mix 2");
     }

@@ -1,5 +1,5 @@
 //! The shell through its VST3 functions, with a small effect: gain, a recording, and a panic on demand.
-use crate::core::{lock, param_id};
+use crate::core::lock;
 use crate::model::*;
 use crate::vst::Shell;
 use crate::{model, Audio, Context, Control, Hold, Number, Plugin, Setup, Trigger};
@@ -75,9 +75,7 @@ fn block<P: Plugin>(shell: &Shell<P>, v: f32, frames: usize) -> [Vec<f32>; 2] {
 }
 
 fn call<P: Plugin>(shell: &Shell<P>, name: &str, args: Value) -> Result<Value, PluginError> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    shell.instance.call(name, args, Box::new(move |r| tx.send(r).unwrap()));
-    rx.recv_timeout(Duration::from_secs(5)).unwrap()
+    shell.instance.call(name, &args)
 }
 
 #[test]
@@ -113,7 +111,7 @@ fn a_panic_costs_a_moment_and_no_values() {
 #[test]
 fn commands_run_beside_the_sound() {
     let shell = Shell::<Gain>::new().unwrap();
-    assert_eq!(call(&shell, "turn", Value::Null).unwrap_err().code, Code::Busy);
+    assert_eq!(call(&shell, "turn", Value::object([("to", 1.0)])).unwrap_err().code, Code::Busy);
     start(&shell, 48000.0, 64, false);
     assert_eq!(call(&shell, "fail", Value::Null).unwrap_err().code, Code::Panic);
     assert_eq!(call(&shell, "turn", Value::object([("to", 1.0)])), Ok(Value::Null));
@@ -145,23 +143,44 @@ fn parameters_move_exactly_and_the_state_comes_back() {
     let copy = Shell::<Gain>::new().unwrap();
     copy.instance.core.load(&saved).unwrap();
     assert_eq!(copy.instance.core.store.get(gain), 1.0);
-    assert_ne!(copy.instance.core.instance(), core.instance(), "a duplicate gets its own id");
     unsafe { assert_eq!(copy.getParamNormalized(param_id("gain")), 1.0) };
 }
 
+/// Live duplicates a device: the copy has the saved state of the first one, and with it its id.
+#[cfg(feature = "padlane")]
 #[test]
-fn the_id_is_the_saved_one_until_the_first_activation() {
-    let [saved, other] = [0, 1].map(|_| Shell::<Gain>::new().unwrap().instance.core.save()); // both are gone again
+fn a_duplicate_says_so_and_ids_stay() {
+    use padlane_link::{transcript::FakeHost, Link};
+    let mut host = FakeHost::new().unwrap();
+    let link = Link::new(host.path());
+    let make = || {
+        let mut shell = Shell::<Gain>::new().unwrap();
+        shell.instance.padlane.link = Some(link.clone());
+        shell
+    };
+    let mut hello = || {
+        let hello = host.next(Duration::from_secs(5)).unwrap();
+        assert_eq!(hello["ev"], "hello", "{hello}");
+        (hello["instance"].as_str().unwrap().to_string(), hello["duplicate"].as_bool().unwrap())
+    };
     let id = |saved: &str| serde_json::from_str::<serde_json::Value>(saved).unwrap()["instance"].as_str().unwrap().to_string();
-    let shell = Shell::<Gain>::new().unwrap();
-    let core = &shell.instance.core;
-    core.load(&saved).unwrap();
-    assert_eq!(core.instance(), id(&saved));
-    start(&shell, 48000.0, 64, false);
-    // A preset, or an undo in Live.
-    core.load(&other).unwrap();
-    assert_ne!(id(&saved), id(&other));
-    assert_eq!((core.instance(), id(&core.save())), (id(&saved), id(&saved)));
+
+    let first = make();
+    start(&first, 48000.0, 64, false);
+    let saved = first.instance.core.save();
+    assert_eq!(hello(), (id(&saved), false));
+    let copy = make();
+    copy.instance.load(&saved).unwrap();
+    start(&copy, 48000.0, 64, false);
+    let own = id(&copy.instance.core.save());
+    assert_ne!(own, id(&saved));
+    assert_eq!(hello(), (own.clone(), true));
+    // A preset, or an undo in Live, also while it is switched off.
+    copy.instance.load(&saved).unwrap();
+    assert_eq!(id(&copy.instance.core.save()), own);
+    unsafe { copy.setActive(0) };
+    copy.instance.load(&saved).unwrap();
+    assert_eq!(id(&copy.instance.core.save()), own);
 }
 
 /// Answers how often its hold was pressed and let go, instead of sound.

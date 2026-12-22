@@ -5,6 +5,11 @@ pub mod core;
 pub mod guard;
 pub mod handles;
 mod instance;
+#[cfg(feature = "padlane")]
+mod padlane;
+#[cfg(not(feature = "padlane"))]
+#[path = "no_padlane.rs"]
+mod padlane;
 mod plugin;
 pub mod ring;
 pub mod shared;

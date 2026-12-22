@@ -1,6 +1,6 @@
 //! The plugin as Live sees it: one object that is component, processor and controller, and the factory that makes it.
 //!
-//! Nothing runs before Live switches the plugin on: no thread, no connection. Live makes an object of every
+//! Nothing runs before Live switches the plugin on: no thread, no connection to Padlane. Live makes an object of every
 //! plugin while it looks for them.
 use crate::clock::now_ns;
 use crate::core::{class_id, lock, Core, ParamKind};
@@ -317,6 +317,9 @@ impl<P: Plugin> IComponentTrait for Shell<P> {
             if state != 0 {
                 stay_loaded();
                 self.instance.activate();
+                self.instance.join();
+            } else {
+                self.instance.padlane.leave();
             }
             self.active.store(state != 0, Release);
             kResultOk
@@ -336,7 +339,7 @@ impl<P: Plugin> IComponentTrait for Shell<P> {
                     return kResultFalse;
                 }
             }
-            match self.core().load(&String::from_utf8_lossy(&bytes)) {
+            match self.instance.load(&String::from_utf8_lossy(&bytes)) {
                 Ok(()) => {
                     self.live.reload.store(true, Release);
                     kResultOk
@@ -510,6 +513,9 @@ impl<P: Plugin> ChannelContext::IInfoListenerTrait for Shell<P> {
         ffi(kInternalError, || {
             let mut ok = false;
             self.core().edit_track(|t| ok = t.read(list));
+            if ok {
+                self.instance.padlane.set_track(self.core().track());
+            }
             if ok { kResultOk } else { kInvalidArgument }
         })
     }

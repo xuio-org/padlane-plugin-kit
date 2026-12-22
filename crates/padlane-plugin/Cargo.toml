@@ -6,12 +6,17 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = ["padlane"]
+## The plugin connects to Padlane Host by itself.
+padlane = ["dep:padlane-link"]
+
 [dependencies]
 padlane-model.workspace = true
+padlane-link = { workspace = true, optional = true }
 vst3.workspace = true
 serde_json.workspace = true
 libc.workspace = true
-uuid.workspace = true
 assert_no_alloc.workspace = true
 
 [dev-dependencies]

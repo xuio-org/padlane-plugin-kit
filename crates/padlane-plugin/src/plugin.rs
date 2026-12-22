@@ -34,7 +34,8 @@ pub trait Plugin: Send + Sized + 'static {
     }
 }
 
-/// Everything beside the sound. Runs on its own thread, one call after the other, and may take its time.
+/// Everything beside the sound. Never runs on the audio thread, and one call comes after the other, but not always
+/// on the same thread.
 pub trait Control: Send + 'static {
     /// A command of the manifest. The arguments are already checked.
     fn command(&mut self, name: &str, args: &Value) -> Result<Value, PluginError> {
