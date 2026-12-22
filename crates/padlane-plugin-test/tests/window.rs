@@ -23,7 +23,7 @@ impl Drop for Stop<'_> {
 /// What Live hears when somebody uses the panel of the demo plugin.
 fn controls(demo: &Instance) {
     let id = |name| demo.param(name).unwrap().id;
-    let (depth, slot, fill) = (id("Depth"), id("Slot"), id("Fill"));
+    let (depth, rate, slot, fill) = (id("Depth"), id("Rate"), id("Slot"), id("Fill"));
     let mut heard = 0;
     let mut news = || {
         wait();
@@ -49,6 +49,14 @@ fn controls(demo: &Instance) {
     window.mouse(Up, 66.0, 135.0);
     let new = news();
     assert!(matches!(new[..], [Edit::Begin(a), Edit::Perform(b, v), Edit::End(c)] if [a, b, c] == [slot; 3] && (v - 2.0 / 7.0).abs() < 1e-6), "{new:?}");
+
+    // The list of Rate opens with one click, the next one picks.
+    window.mouse(Down, 58.0, 113.0);
+    window.mouse(Up, 58.0, 113.0);
+    assert_eq!(news(), []);
+    window.mouse(Down, 32.0, 88.0);
+    window.mouse(Up, 32.0, 88.0);
+    assert_eq!(news(), [Edit::Begin(rate), Edit::Perform(rate, 1.0), Edit::End(rate)], "the last of four");
 
     // Closed in the middle of a drag, and of a hold.
     window.mouse(Down, 58.0, 92.0);
