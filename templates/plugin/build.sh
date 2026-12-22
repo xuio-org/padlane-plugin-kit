@@ -21,6 +21,15 @@ for arg in "$@"; do
     *) echo "Unknown option $arg. There are --universal, --install and --offline." >&2; exit 2 ;;
   esac
 done
+# Stops if what is installed under this name is another plugin.
+check_same_plugin() {
+  local id
+  id="$(plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist" 2>/dev/null)" || id="without an id"
+  if [ "$id" != "$ID" ]; then
+    echo "Not installed: $1 is another plugin ($id). Change NAME, or move that one away yourself." >&2
+    exit 1
+  fi
+}
 command -v cargo >/dev/null || { echo "Rust is missing. Get it from https://rustup.rs, then run this again." >&2; exit 1; }
 
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$HERE/Cargo.toml" | head -1)"
@@ -71,6 +80,7 @@ if [ "$INSTALL" = 1 ]; then
   PLUGINS="$HOME/Library/Audio/Plug-Ins/VST3"
   mkdir -p "$PLUGINS"
   if [ -e "$PLUGINS/$NAME.vst3" ]; then
+    check_same_plugin "$PLUGINS/$NAME.vst3"
     mv "$PLUGINS/$NAME.vst3" "$HOME/.Trash/$NAME $(date +%Y-%m-%d-%H%M%S).vst3"
   fi
   ditto "$BUNDLE" "$PLUGINS/$NAME.vst3"

@@ -331,3 +331,15 @@ impl Drop for Loaded {
         unsafe { self.component.terminate() };
     }
 }
+
+/// The next line of this kind. Others are passed over, but no error is.
+#[cfg(feature = "padlane")]
+pub fn next(host: &mut padlane_link::transcript::FakeHost, ev: &str) -> serde_json::Value {
+    loop {
+        let line = host.next(std::time::Duration::from_secs(5)).unwrap_or_else(|| panic!("no {ev} came"));
+        if line["ev"] == ev {
+            return line;
+        }
+        assert_ne!(line["ev"], "error", "{line}");
+    }
+}

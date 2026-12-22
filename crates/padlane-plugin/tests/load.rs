@@ -88,6 +88,30 @@ fn the_template_builds_in_another_folder_and_plays() {
     std::fs::remove_dir_all(&copy).unwrap();
 }
 
+/// `build.sh --install` puts only this plugin into the Trash, not another one whose file has the same name.
+#[test]
+fn installing_replaces_only_the_same_plugin() {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../templates/plugin/build.sh");
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("installed");
+    // Only the comparison runs, never the script.
+    let check = |id: Option<&str>| {
+        let bundle = folder.join(id.unwrap_or("none")).join("My Gain.vst3");
+        std::fs::create_dir_all(bundle.join("Contents")).unwrap();
+        if let Some(id) = id {
+            let plist = format!("<plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>{id}</string></dict></plist>");
+            std::fs::write(bundle.join("Contents/Info.plist"), plist).unwrap();
+        }
+        let run = r#"set -euo pipefail; ID=com.example.my-gain; eval "$(sed -n '/^check_same_plugin()/,/^}/p' "$1")"; check_same_plugin "$2""#;
+        let done = Command::new("/bin/bash").args(["-c", run, "bash"]).args([&script, &bundle]).output().unwrap();
+        (done.status.code(), String::from_utf8(done.stderr).unwrap())
+    };
+    assert_eq!(check(Some("com.example.my-gain")), (Some(0), String::new()));
+    let (code, why) = check(Some("com.example.other"));
+    assert!(code == Some(1) && why.contains("is another plugin (com.example.other)"), "{code:?} {why}");
+    let (code, why) = check(None);
+    assert!(code == Some(1) && why.contains("is another plugin (without an id)"), "{code:?} {why}");
+}
+
 /// The demo plugin of the contract, as the library that a DAW loads.
 #[test]
 fn the_demo_plugin_loads_and_shows_its_parameters() {

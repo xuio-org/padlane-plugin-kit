@@ -51,7 +51,7 @@ impl<P: Plugin> Side<P> {
         }
         self.out.get_mut().params.clear();
         self.block.clock.block(now, frames, self.rate.sample_rate);
-        self.block.begin(core);
+        self.block.begin(core, frames);
     }
 
     /// Makes the sound of one block of the host. `input` and `output` say where a piece comes from and goes to, so
@@ -290,7 +290,7 @@ impl<P: Plugin> Inner<P> {
         let args = command.check_args(args)?;
         let mut behind = lock(&self.behind);
         let control = behind.as_mut().and_then(|b| b.control.as_mut()).ok_or_else(not_started)?;
-        self.core.careful(name, || control.command(name, &args))?
+        self.core.in_command(name, || control.command(name, &args))
     }
 
     fn tick(&self) {
@@ -313,6 +313,7 @@ impl<P: Plugin> Inner<P> {
                 core.raw_event(e);
             }
         }
+        core.look_at_label();
         (self.tell_live)();
         self.post.send(core);
     }

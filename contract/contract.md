@@ -20,7 +20,7 @@ If code and contract disagree, the contract wins. If the contract is wrong, chan
 - One connection per process and plugin binary. It carries all instances of that plugin. Every message has `instance`.
 - The SDK connects when the first instance is **activated** by its host, never while plugins are scanned. It retries after 100 ms, doubling to 2 s. While the socket file is missing, a retry is one `stat`.
 - Unknown fields are ignored. An unknown `ev` is ignored and noted. An unknown `op` gets the error `unknown_op`.
-- Messages are handled in the order they arrive.
+- Messages are handled in the order they arrive. Only `manifest`, `hold`, `stream`, `unstream` and `set_label` don't wait for a command that still runs, so a release is never late.
 - Numbers are JSON numbers, integers stay below 2^53 (`atNs` may pass it after 104 days without a restart; the few ns of rounding don't matter). NaN and infinity are never sent.
 
 ## 2. Names, types, values
@@ -63,7 +63,7 @@ See `demo.manifest.json`. `manifest` is 1. `kind` is a reverse-domain id (`[a-z0
 
 **Commands:** `class` (`read`, `play`, `edit`, `file`), `args` and `reply` (name → type), `doc`. An argument is optional unless it has `"required": true`. The meaning of the classes: `read` changes nothing; `play` is for performing; `edit` changes what is saved; `file` touches files.
 
-**Events:** `fields` (name → type). **Streams:** a type, or `{"type": "anchor", "unit": "beats" | "seconds" | "ratio", "fields": {…}}`, plus `hz` (the fastest useful rate, 1 to 60, default 30).
+**Events:** `fields` (name → type). **Streams:** a type, or `{"type": "anchor", "unit": "beats" | "seconds" | "ratio", "fields": {…}}`, plus `hz` (the fastest useful rate, 1 to 60, default 30). The SDK sends `number` and `anchor` streams and refuses a manifest with another stream type; the Host accepts any type.
 
 ## 4. Hello and welcome
 

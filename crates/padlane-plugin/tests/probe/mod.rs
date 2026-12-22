@@ -1,6 +1,6 @@
 //! A plugin that writes down what `process` gets.
 #![allow(dead_code)]
-use padlane_plugin::model::{Class, Manifest, Press, Type, Value};
+use padlane_plugin::model::{Class, Command, CommandClass, Manifest, PluginError, Press, Type, Value};
 use padlane_plugin::shared::Shared;
 use padlane_plugin::{Audio, Change, Choice, Context, Control, Data, Grid, Hold, Number, Plugin, Setup, Trigger};
 use std::cell::RefCell;
@@ -44,10 +44,13 @@ pub struct Behind {
     gain: Number,
     kick: Trigger,
     offset: Data,
+    own: Number,
 }
 pub const SET_GAIN: f64 = 0.1;
 pub const PRESS_KICK: f64 = 0.2;
 pub const PUT_OFFSET: f64 = 0.3;
+/// Changes `own`, as a plugin does by itself while it plays.
+pub const COUNT_OWN: f64 = 0.4;
 
 impl<const INSTRUMENT: bool> Plugin for Probe<INSTRUMENT> {
     type Control = Behind;
@@ -57,6 +60,8 @@ impl<const INSTRUMENT: bool> Plugin for Probe<INSTRUMENT> {
             .value("mode", Type::choice(["a", "b", "c"]).value().automate())
             .value("go", Type::int(0, 10).value().automate().dont_save())
             .value("offset", Type::list(Type::number(0.0, 1.0), 4).value())
+            .value("own", Type::int(0, 100).value().read_only())
+            .command("move", Command::new(CommandClass::Edit))
             .trigger("kick", Press::new().automate())
             .trigger("boom", Press::new().automate())
             .hold("grip", Press::new().automate())
@@ -73,7 +78,7 @@ impl<const INSTRUMENT: bool> Plugin for Probe<INSTRUMENT> {
             offset: offset.reader(sum),
             at: 0,
         };
-        (probe, Behind { go: setup.number("go"), gain, kick, offset })
+        (probe, Behind { go: setup.number("go"), gain, kick, offset, own: setup.number("own") })
     }
     fn process(&mut self, audio: &mut Audio, ctx: &mut Context) {
         if ctx.presses(&self.boom).next().is_some() {
@@ -112,7 +117,13 @@ impl Control for Behind {
             1 => self.gain.set(0.25),
             2 => self.kick.press(),
             3 => self.offset.put(vec![0.25, 0.5]).unwrap(),
+            4 => self.own.set(self.own.get() + 1.0),
             _ => {}
         }
+    }
+    /// The only command, `move`.
+    fn command(&mut self, _name: &str, _args: &Value) -> Result<Value, PluginError> {
+        self.offset.put(vec![0.125])?;
+        Ok(Value::Null)
     }
 }

@@ -124,11 +124,11 @@ impl Data {
     }
     /// Replaces the value.
     pub fn put(&self, v: impl Into<Value>) -> Result<(), PluginError> {
-        self.core.store.put(self.id, v).map(drop)
+        self.core.change(self.id, |store| store.put(self.id, v)).map(drop)
     }
     /// Changes the value in one step: nobody else can change it in between.
     pub fn update(&self, change: impl FnOnce(&mut Value)) -> Result<(), PluginError> {
-        self.core.store.update(self.id, change).map(drop)
+        self.core.change(self.id, |store| store.update(self.id, change)).map(drop)
     }
     /// The way into `process`: `convert` turns the value into whatever the sound needs, now and after every
     /// change, beside the audio thread. The sound gets the finished result, whole and without waiting.

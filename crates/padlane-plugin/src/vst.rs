@@ -35,6 +35,8 @@ struct Live {
     reload: AtomicBool,
     /// A visit to the main thread is on its way.
     called: AtomicBool,
+    /// Live has to hear that there is something to save.
+    dirty: AtomicBool,
     /// What Live has to be told, in order.
     edits: Mutex<Vec<LiveEdit>>,
 }
@@ -45,7 +47,11 @@ impl Live {
         let news = {
             let mut edits = lock(&self.edits);
             edits.extend(self.core.store.take_live_edits());
-            self.reload.load(Acquire) || !edits.is_empty()
+            let dirty = self.core.take_unsaved();
+            if dirty {
+                self.dirty.store(true, Release);
+            }
+            self.reload.load(Acquire) || dirty || !edits.is_empty()
         };
         if news && !self.called.swap(true, AcqRel) {
             let me = Arc::into_raw(self.clone()) as *mut c_void;
@@ -58,6 +64,7 @@ impl Live {
     fn deliver(&self) {
         self.called.store(false, Release);
         let edits = std::mem::take(&mut *lock(&self.edits));
+        let dirty = self.dirty.swap(false, AcqRel);
         // Cloned, so that Live may call back into us from there.
         let Some(handler) = lock(&self.handler).as_ref().map(|h| h.0.clone()) else {
             return; // nobody to tell; the values themselves are already right
@@ -65,6 +72,10 @@ impl Live {
         if self.reload.swap(false, AcqRel) {
             // SAFETY: a valid handler, on the main thread.
             unsafe { handler.restartComponent(RestartFlags_::kParamValuesChanged as i32) };
+        }
+        if let Some(second) = handler.cast::<IComponentHandler2>().filter(|_| dirty) {
+            // SAFETY: as above. Not every host has this interface.
+            unsafe { second.setDirty(1) };
         }
         for e in edits {
             let Some(param) = self.core.param_of(e.id) else { continue };
@@ -130,7 +141,7 @@ impl<P: Plugin> Shell<P> {
     /// The error says what is wrong with the manifest.
     pub fn new() -> Result<Self, String> {
         let core = Core::new(P::manifest())?;
-        let live = Arc::new(Live { core: core.clone(), handler: Mutex::new(None), reload: AtomicBool::new(false), called: AtomicBool::new(false), edits: Mutex::default() });
+        let live = Arc::new(Live { core: core.clone(), handler: Mutex::new(None), reload: AtomicBool::new(false), called: AtomicBool::new(false), dirty: AtomicBool::new(false), edits: Mutex::default() });
         let teller = live.clone();
         Ok(Shell { instance: Instance::new(core, Box::new(move || teller.tell())), live, active: AtomicBool::new(false) })
     }
@@ -232,7 +243,7 @@ unsafe fn channels(buses: int32, bus: *mut AudioBusBuffers) -> [*mut f32; 2] {
     out
 }
 
-fn host_time(c: &ProcessContext) -> HostTime {
+pub(crate) fn host_time(c: &ProcessContext) -> HostTime {
     use ProcessContext_::StatesAndFlags_::*;
     let has = |flag: u32| c.state & flag != 0;
     let normal = HostTime::default();
@@ -242,7 +253,8 @@ fn host_time(c: &ProcessContext) -> HostTime {
         beats: if has(kProjectTimeMusicValid as u32) { c.projectTimeMusic } else { normal.beats },
         bar_start: has(kBarPositionValid as u32).then_some(c.barPositionMusic),
         signature: if has(kTimeSigValid as u32) { (c.timeSigNumerator.max(1) as u32, c.timeSigDenominator.max(1) as u32) } else { normal.signature },
-        cycle: has(kCycleValid as u32).then_some((c.cycleStartMusic, c.cycleEndMusic)),
+        // The markers are also there while looping is off.
+        cycle: (has(kCycleValid as u32) && has(kCycleActive as u32)).then_some((c.cycleStartMusic, c.cycleEndMusic)),
     }
 }
 

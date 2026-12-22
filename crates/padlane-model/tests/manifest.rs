@@ -148,3 +148,13 @@ fn answers_and_events_are_checked() {
     assert_eq!(code(rolled.check(&Value::object([("index", "one")]))), Err(Code::BadArgs));
     assert_eq!(code(rolled.check(&Value::object([("nope", 1)]))), Err(Code::BadArgs));
 }
+
+#[test]
+fn a_plugin_sends_only_numbers_and_anchors() {
+    let with = |ty: Type| Manifest::new("org.example.a", "A", "1.0.0", Class::Effect).stream("meter", Stream::new(ty)).validate();
+    assert_eq!(with(Type::number(0.0, 1.0)), Ok(()));
+    for ty in [Type::Bool, Type::int(0, 3), Type::list(Type::number(0.0, 1.0), 4)] {
+        let why = with(ty).unwrap_err();
+        assert_eq!(why, ["streams.meter: a plugin can send only numbers and anchors. Use Type::number(..) or Stream::anchor(..)."]);
+    }
+}

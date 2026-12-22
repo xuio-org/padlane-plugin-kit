@@ -5,7 +5,7 @@ use crate::ring::{ring, Receiver, Sender};
 use crate::text::wstr;
 use crate::track::Track;
 use padlane_model::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::*};
@@ -285,9 +285,19 @@ impl Block {
     }
 
     /// Before the parameters of a new block come in. Presses and notes stay until a block with sound has shown them.
-    pub fn begin(&mut self, core: &Core) {
+    /// A call without samples leaves what comes from outside Live in the store, where it can still be forgotten.
+    pub fn begin(&mut self, core: &Core, frames: usize) {
         self.points.clear();
         self.moves.fill(Moves::default());
+        if frames > 0 {
+            self.take_presses(core);
+        }
+        if core.any_shown.swap(false, AcqRel) {
+            core.params.iter().for_each(|p| p.shown.store(NOTHING, Release));
+        }
+    }
+
+    fn take_presses(&mut self, core: &Core) {
         for id in &core.triggers {
             for _ in 0..core.store.take_triggers(*id).min(16) {
                 self.press(*id, 0, true);
@@ -295,27 +305,29 @@ impl Block {
         }
         for (i, id) in core.holds.iter().enumerate() {
             let (tapped, on) = (core.store.take_presses(*id) > 0, core.store.is_on(*id));
-            if tapped && !on && !self.held[i] {
+            // Both edges or none.
+            if tapped && !on && !self.held[i] && self.presses.len() + 2 <= self.presses.capacity() {
                 self.press(*id, 0, true);
                 self.press(*id, 0, false);
             }
             self.hold_is(core, i, 0);
         }
-        if core.any_shown.swap(false, AcqRel) {
-            core.params.iter().for_each(|p| p.shown.store(NOTHING, Release));
-        }
     }
 
-    fn press(&mut self, id: Id, sample: usize, on: bool) {
-        if self.presses.len() < self.presses.capacity() {
+    /// False if there was no room.
+    fn press(&mut self, id: Id, sample: usize, on: bool) -> bool {
+        let room = self.presses.len() < self.presses.capacity();
+        if room {
             self.presses.push(PressAt { id, sample, on });
         }
+        room
     }
 
     fn hold_is(&mut self, core: &Core, hold: usize, sample: usize) {
         let on = core.store.is_on(core.holds[hold]);
-        if std::mem::replace(&mut self.held[hold], on) != on {
-            self.press(core.holds[hold], sample, on);
+        // An edge without room is tried again with the next block.
+        if self.held[hold] != on && self.press(core.holds[hold], sample, on) {
+            self.held[hold] = on;
         }
     }
 
@@ -403,6 +415,11 @@ pub struct LogLine {
     pub msg: String,
 }
 
+thread_local! {
+    /// This thread runs a command of the plugin right now.
+    static IN_COMMAND: Cell<bool> = const { Cell::new(false) };
+}
+
 type Follower = (Id, Box<dyn Fn(&Value) -> bool + Send>);
 
 /// What changed and hasn't been passed on yet.
@@ -410,6 +427,8 @@ type Follower = (Id, Box<dyn Fn(&Value) -> bool + Send>);
 struct News {
     dirty: Mutex<BTreeSet<Id>>,
     followers: Mutex<Vec<Follower>>,
+    /// Something in the saved state changed that Live doesn't see: it has to hear that there is something to save.
+    unsaved: AtomicBool,
 }
 
 /// One instance of a plugin.
@@ -428,6 +447,10 @@ pub struct Core {
     by_id: BTreeMap<Id, usize>,
     types: BTreeMap<Id, Type>,
     news: Arc<News>,
+    /// The values that are saved and no parameters.
+    unseen: Arc<BTreeSet<Id>>,
+    /// As it was at the last look.
+    label: Mutex<Option<serde_json::Value>>,
     events: Mutex<VecDeque<SentEvent>>,
     log: Mutex<VecDeque<LogLine>>,
     track: Mutex<Track>,
@@ -471,8 +494,13 @@ impl Core {
         by_vst.sort_unstable();
 
         let news = Arc::new(News::default());
-        let (told, weak) = (news.clone(), Arc::downgrade(&store));
+        let unseen: BTreeSet<Id> = m.values.iter().filter(|(_, v)| v.save && !v.automate).map(|(n, _)| id(n)).collect();
+        let unseen = Arc::new(unseen);
+        let (told, weak, mine) = (news.clone(), Arc::downgrade(&store), unseen.clone());
         store.on_change(move |id, origin| {
+            if origin == Origin::Host && mine.contains(&id) {
+                told.unsaved.store(true, Release);
+            }
             if origin != Origin::Plugin {
                 lock(&told.dirty).insert(id);
             }
@@ -495,6 +523,8 @@ impl Core {
             by_vst,
             types,
             news,
+            unseen,
+            label: Mutex::default(),
             events: Mutex::default(),
             log: Mutex::default(),
             track: Mutex::default(),
@@ -530,8 +560,44 @@ impl Core {
         p.shown().unwrap_or_else(|| self.store.to_normal(p.id, self.store.get(p.id)))
     }
 
+    /// Runs a command. What it changes on this thread counts as an edit.
+    pub fn in_command<R>(&self, name: &str, command: impl FnOnce() -> Result<R, PluginError>) -> Result<R, PluginError> {
+        IN_COMMAND.set(true);
+        let result = self.careful(name, command);
+        IN_COMMAND.set(false);
+        result?
+    }
+
+    /// The control half changes a value with `f`.
+    pub fn change<R>(&self, id: Id, f: impl FnOnce(&Store) -> R) -> R {
+        if !IN_COMMAND.get() || !self.unseen.contains(&id) {
+            return f(&self.store);
+        }
+        let before = self.store.value(id);
+        let result = f(&self.store);
+        if self.store.value(id) != before {
+            self.news.unsaved.store(true, Release);
+        }
+        result
+    }
+
+    /// Does Live have to hear that there is something to save? True once after every change.
+    pub fn take_unsaved(&self) -> bool {
+        self.news.unsaved.swap(false, AcqRel)
+    }
+
+    /// The connection writes the label straight into the store, so the control thread looks at it.
+    pub fn look_at_label(&self) {
+        let mut last = lock(&self.label);
+        let now = self.store.extra("label").filter(|l| !l.is_null());
+        if *last != now {
+            *last = now;
+            self.news.unsaved.store(true, Release);
+        }
+    }
+
     pub fn put(&self, id: Id, v: Value) {
-        if let Err(e) = self.store.put(id, v) {
+        if let Err(e) = self.change(id, |store| store.put(id, v)) {
             self.log(true, format!("{}: {e}", self.store.name(id)));
         }
     }
@@ -608,7 +674,11 @@ impl Core {
     pub fn load(&self, saved: &str) -> Result<(), PluginError> {
         // Once it was active it keeps its id, even if the state came from another instance.
         let id = self.store.extra("instance").filter(|_| self.was_active.load(Acquire));
+        // A loaded label is no edit.
+        let mut label = lock(&self.label);
         self.store.load(saved)?;
+        *label = self.store.extra("label").filter(|l| !l.is_null());
+        drop(label);
         if let Some(id) = id {
             self.store.set_extra("instance", id);
         }
@@ -682,6 +752,22 @@ mod tests {
         assert_eq!(class_id("a"), 0xd228_cb69_6f1a_8caf_7891_2b70_4e4a_8964u128.to_be_bytes()); // a published FNV-1a value
         assert_eq!(title("filterCutoff"), "Filter Cutoff");
         assert_eq!(title("mix_2"), "Mix 2");
+    }
+
+    #[test]
+    fn letting_go_is_not_lost_when_the_block_is_full() {
+        use crate::model::{Class, Press};
+        let manifest = Manifest::new("org.example.full", "Full", "0.1.0", Class::Effect);
+        let core = Core::new(manifest.trigger("kick", Press::new().automate()).hold("grip", Press::new().automate())).unwrap();
+        let mut block = Block::new(&core);
+        block.begin(&core, 64);
+        // One press more, so that the edge without room is one that lets go.
+        block.param(&core, param_id("kick"), [(0, 1.0)].into_iter());
+        block.param(&core, param_id("grip"), (0..block.presses.capacity()).map(|i| (i, (i % 2 == 0) as u8 as f64)));
+        assert!(block.presses.last().unwrap().on);
+        block.done();
+        block.begin(&core, 64);
+        assert_eq!(block.presses.iter().map(|p| (p.sample, p.on)).collect::<Vec<_>>(), [(0, false)]);
     }
 
     #[test]

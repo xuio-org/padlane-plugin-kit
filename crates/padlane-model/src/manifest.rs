@@ -550,6 +550,8 @@ impl Manifest {
         for (name, s) in &self.streams {
             if let StreamKind::Anchor { fields, .. } = &s.kind {
                 twice(&format!("streams.{name}.fields"), fields, &mut problems);
+            } else if !matches!(&s.kind, StreamKind::Value(Type::Number(_))) {
+                problems.push(format!("streams.{name}: a plugin can send only numbers and anchors. Use Type::number(..) or Stream::anchor(..)."));
             }
         }
         if problems.is_empty() { Ok(()) } else { Err(problems) }

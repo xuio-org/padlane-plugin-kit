@@ -1,22 +1,10 @@
 //! The built demo library finds Padlane Host by itself and does what it is told.
 #![cfg(feature = "padlane")]
 mod host;
-use host::{build, target, Input, Library};
+use host::{build, next, target, Input, Library};
 use padlane_link::transcript::FakeHost;
-use serde_json::{json, Value as Json};
+use serde_json::json;
 use std::path::Path;
-use std::time::Duration;
-
-/// The next line of this kind. Others are passed over, but no error is.
-fn next(host: &mut FakeHost, ev: &str) -> Json {
-    loop {
-        let line = host.next(Duration::from_secs(5)).unwrap_or_else(|| panic!("no {ev} came"));
-        if line["ev"] == ev {
-            return line;
-        }
-        assert_ne!(line["ev"], "error", "{line}");
-    }
-}
 
 #[test]
 fn the_built_demo_connects_and_obeys() {

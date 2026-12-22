@@ -132,7 +132,7 @@ fn parameters_move_exactly_and_the_state_comes_back() {
     let (gain, boom) = (core.store.id("gain").unwrap(), core.store.id("boom").unwrap());
     let mut side = lock(&shell.instance.side);
     let b = &mut side.as_mut().unwrap().block;
-    b.begin(core);
+    b.begin(core, 64);
     b.param(core, param_id("gain"), [(9, 1.0)].into_iter());
     b.param(core, param_id("boom"), [(3, 1.0), (4, 0.0), (4, 1.0)].into_iter());
     assert_eq!([4, 9, 20].map(|i| b.at(core, gain, core.param_of(gain), i)), [0.75, 1.0, 1.0]);
@@ -140,7 +140,7 @@ fn parameters_move_exactly_and_the_state_comes_back() {
     b.done();
     // What Live sends back is no new movement.
     core.telling_live(0, 0.3);
-    b.begin(core);
+    b.begin(core, 64);
     b.param(core, param_id("gain"), [(0, 0.3)].into_iter());
     assert_eq!(core.store.get(gain), 1.0);
     drop(side);
@@ -289,6 +289,33 @@ impl IAttributeListTrait for TrackInfo {
     unsafe fn getBinary(&self, _id: IAttrID, _data: *mut *const std::ffi::c_void, _size: *mut uint32) -> tresult {
         kResultFalse
     }
+}
+
+#[test]
+fn a_call_without_samples_leaves_presses_where_they_can_be_forgotten() {
+    let shell = Shell::<Held>::new().unwrap();
+    start(&shell, 48000.0, 64, false);
+    let store = &shell.instance.core.store;
+    let grip = store.id("grip").unwrap();
+    let tap = || [true, false].iter().for_each(|on| assert!(store.hold(grip, "a", *on).is_ok()));
+    tap();
+    block(&shell, 1.0, 0);
+    assert_eq!(block(&shell, 1.0, 64).map(|side| side[0]), [1.0, 1.0], "it comes with the next sound");
+    tap();
+    block(&shell, 1.0, 0);
+    store.forget_presses();
+    assert_eq!(block(&shell, 1.0, 64).map(|side| side[0]), [0.0, 0.0]);
+}
+
+#[test]
+fn loop_markers_count_only_while_looping_is_on() {
+    use ProcessContext_::StatesAndFlags_::*;
+    let mut c: ProcessContext = unsafe { std::mem::zeroed() };
+    (c.cycleStartMusic, c.cycleEndMusic) = (4.0, 8.0);
+    c.state = kCycleValid as u32;
+    assert_eq!(crate::vst::host_time(&c).cycle, None);
+    c.state |= kCycleActive as u32;
+    assert_eq!(crate::vst::host_time(&c).cycle, Some((4.0, 8.0)));
 }
 
 #[test]
