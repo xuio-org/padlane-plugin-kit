@@ -215,9 +215,6 @@ impl<P: Plugin> Shell<P> {
                 }
             }
         }
-        if let Some(bus) = d.outputs.as_mut().filter(|_| d.numOutputs > 0) {
-            bus.silenceFlags = 0;
-        }
     }
 
     /// The sound unchanged, for when there is nobody to ask: before the first start, or while the plugin is built.
@@ -428,6 +425,10 @@ impl<P: Plugin> IAudioProcessorTrait for Shell<P> {
             match side {
                 Some(mut side) if side.is_some() => self.sound(side.as_mut().expect("just checked"), d),
                 _ => self.pass(d),
+            }
+            // Never marked as silent, also when it is: that is always allowed. What the host left here could be wrong.
+            if let Some(bus) = d.outputs.as_mut().filter(|_| d.numOutputs > 0) {
+                bus.silenceFlags = 0;
             }
             kResultOk
         })

@@ -52,6 +52,12 @@ A script says what happens at which beat. `at` counts from the start of the scri
 
 The full format is at the top of `crates/padlane-plugin-test/src/script.rs`. In a plugin's own tests, use the library: `Host::inside(GetPluginFactory)` plays the plugin without a bundle, as the test in `templates/plugin` shows.
 
+### Steinberg's validator
+
+Steinberg's VST3 SDK (<https://github.com/steinbergmedia/vst3sdk>) has a test program of its own, `validator`. The kit doesn't contain it. To use it, get the SDK with its submodules, configure it with `cmake -DCMAKE_BUILD_TYPE=Release -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF`, build only the target `validator`, and run `validator "path/to/My Gain.vst3"`, with `-e` for many more tests. The plugin needn't be installed. The examples and the template pass all tests of SDK 3.8.1.
+
+Some of its remarks are about choices of the kit. Plugins are stereo and calculate with 32 bits, so it lists every other format as not supported. There is no bypass parameter: the switch of the DAW does that. Silent output is not marked as silent, which VST3 allows. Instruments get notes, but no controllers, so there is no MIDI mapping.
+
 `contract/` holds the rules between a plugin and Padlane Host, with test conversations that both sides replay.
 
 Licence: MIT or Apache-2.0, as you like.

@@ -153,6 +153,13 @@ fn a_press_from_the_control_half_is_seen_once() {
     assert_eq!(all.len(), 1, "{all:?}");
 }
 
+/// The test host marks the output as silent before every block, and checks that the plugin takes the mark away.
+#[test]
+fn sound_that_passes_through_is_not_marked_as_silent() {
+    let plugin = Library::inside::<Effect>().create();
+    assert_eq!(play(&plugin, 64, Input::default()).0, [[1.0; 64]; 2], "not started yet, so the sound passes through");
+}
+
 /// A plugin that always panics is given up after three new starts. Switching it off and on tries again.
 #[test]
 fn it_is_rebuilt_three_times_and_then_lets_the_sound_through() {

@@ -297,6 +297,7 @@ impl Loaded {
             let mut outs: AudioBusBuffers = std::mem::zeroed();
             outs.numChannels = 2;
             outs.__field0.channelBuffers32 = to_list.as_mut_ptr();
+            outs.silenceFlags = 0b11; // hosts hand over what was there before
             let mut d: ProcessData = std::mem::zeroed();
             d.numSamples = frames as i32;
             (d.numInputs, d.inputs) = (self.component.getBusCount(MediaTypes_::kAudio as i32, BusDirections_::kInput as i32), &mut ins);
@@ -306,6 +307,7 @@ impl Loaded {
             d.inputEvents = events.as_com_ref().unwrap().as_ptr();
             d.processContext = context.as_mut().map_or(std::ptr::null_mut(), |c| c);
             assert_eq!(self.audio.process(&mut d), kResultOk);
+            assert_eq!(outs.silenceFlags, 0, "a host may drop sound that is marked as silent");
         }
         (to, out.all())
     }
