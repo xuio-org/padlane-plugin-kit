@@ -170,6 +170,15 @@ impl Check {
             if s.get("type").and_then(Json::as_str) == Some("anchor") {
                 c.one_of(at, s, "unit", &["beats", "seconds", "ratio"]);
                 c.each(at, s, "fields", |c, at, _, f| c.typ(at, f, 1));
+            } else if s.get("type").and_then(Json::as_str) == Some("bins") {
+                c.size(at, s, "len", 1024);
+                match (c.number(at, s, "min"), c.number(at, s, "max")) {
+                    (Some(a), Some(b)) if a < b => {}
+                    (Some(_), Some(_)) => c.bad(at, "min must be smaller than max"),
+                    _ => c.bad(at, "min and max must be given"),
+                }
+                c.text(at, s, "unit", 0, 8);
+                c.text(at, s, "doc", 0, 1000);
             } else {
                 c.typ(at, s, 1);
             }

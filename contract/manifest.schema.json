@@ -110,7 +110,19 @@
       "properties": { "hz": { "type": "number", "minimum": 1, "maximum": 60 } },
       "if": { "properties": { "type": { "const": "anchor" } } },
       "then": { "required": ["unit"], "properties": { "unit": { "enum": ["beats", "seconds", "ratio"] }, "fields": { "$ref": "#/$defs/types" } } },
-      "else": { "$ref": "#/$defs/type" }
+      "else": {
+        "if": { "properties": { "type": { "const": "bins" } } },
+        "then": {
+          "required": ["len", "min", "max"],
+          "properties": {
+            "len": { "type": "integer", "minimum": 1, "maximum": 1024 },
+            "min": { "type": "number" }, "max": { "type": "number" },
+            "unit": { "type": "string", "maxLength": 8 },
+            "doc": { "type": "string", "maxLength": 1000 }
+          }
+        },
+        "else": { "$ref": "#/$defs/type" }
+      }
     }
   }
 }

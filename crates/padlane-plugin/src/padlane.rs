@@ -119,6 +119,14 @@ impl<P: Plugin> Endpoint for Inner<P> {
             StreamKind::Value(Type::Number(_)) => cell.read_level().map(|v| Sample::Value(v.into())),
             StreamKind::Value(_) => None,
             StreamKind::Anchor { fields, .. } => cell.read_anchor().map(|m| Sample::Anchor(anchor(&self.core, fields, &m))),
+            StreamKind::Bins { .. } => self.core.bins[index].as_ref()?.read(padlane_link::now_ns()).map(Sample::Bins),
+        }
+    }
+
+    fn stream_wanted(&self, name: &str, on: bool) {
+        let index = self.core.store.manifest().streams.iter().position(|(n, _)| n == name);
+        if let Some(cell) = index.and_then(|i| self.core.bins[i].as_ref()) {
+            cell.want(on);
         }
     }
 

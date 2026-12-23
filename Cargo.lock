@@ -1232,6 +1232,7 @@ dependencies = [
 name = "padlane-link"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "libc",
  "padlane-model",
  "serde_json",

@@ -29,6 +29,7 @@ A VST3 plugin for macOS in Rust, built with `padlane-plugin`. All of it is in `s
 | `.event(..)` | `setup.event` | `ctx.emit(&h, &[..])` | `h.send(value)` |
 | `.stream(..)` number | `setup.level` | `h.set(v)` | `h.set(v)` |
 | `.stream(..)` anchor | `setup.anchor` | `h.set(&moving)` | `h.set(&moving)` |
+| `.stream(..)` bins | `setup.spectrum`, `setup.scope`, `setup.bins` | `h.feed(left, right)`; own points: `h.set(&points)` | own points: `h.set(&points)` |
 
 `.automate()` makes a number, int, bool, choice, trigger or hold a parameter in Live. Every value is saved with the
 song unless it has `.dont_save()`. A value that only shows what is playing right now gets `.dont_save()`, otherwise
@@ -59,6 +60,17 @@ Live asks to save after every playback.
 - A command that may take longer than about 50 ms answers at once, works in a thread of the plugin's own and reports
   with an event. Switching the plugin off waits for a running command.
 - Work in a `Worker` that can take longer than about 50 ms asks `clip.cancelled()` between chunks and returns early.
+
+## A spectrum or an oscilloscope
+
+- In the manifest: `.stream("spectrum", Stream::bins(256, -90.0, 0.0).unit("dB"))` or
+  `.stream("scope", Stream::bins(256, -1.0, 1.0))`. The first number is how many points it has, 1 to 1024.
+- In `new`: `setup.spectrum("spectrum", &SpectrumLook::default())` or `setup.scope("scope", &ScopeLook::default())`.
+- In `process`, after the sound is made: `self.spectrum.feed(audio.left, audio.right)`. It only copies, and only
+  while somebody looks. The picture is calculated on another thread.
+- In the window: `let spectrum = setup.bins("spectrum")` in `window()`, then `window::bins(ui, &spectrum, 60.0)`.
+- Any other row of points: `setup.bins("name")`, then `h.set(&points)` in the unit of the manifest. Ask
+  `h.is_wanted()` first if the points take work.
 
 ## The window
 

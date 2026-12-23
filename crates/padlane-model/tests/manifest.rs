@@ -53,7 +53,9 @@ fn builder_gives_the_same_json() {
         .command("capture", Command::new(CommandClass::Play).doc("Fills the wave"))
         .event("rolled", Event::new().field("index", Type::any_int()))
         .stream("level", Stream::new(Type::number(0.0, 4.0)))
-        .stream("playhead", Stream::anchor(Unit::Beats).field("slot", Type::any_int()).field("pass", Type::any_int()));
+        .stream("playhead", Stream::anchor(Unit::Beats).field("slot", Type::any_int()).field("pass", Type::any_int()))
+        .stream("spectrum", Stream::bins(256, -90.0, 0.0).unit("dB"))
+        .stream("scope", Stream::bins(256, -1.0, 1.0));
     assert_eq!(m.validate(), Ok(()));
     assert_eq!(serde_json::from_str::<Json>(&m.to_json()).unwrap(), serde_json::from_str::<Json>(DEMO).unwrap());
 }
@@ -101,6 +103,11 @@ fn refuses_broken_manifests() {
         (json!({"values": {"a": {"type": "choice", "options": ["x", "x"]}}}), "values.a.options[1]"),
         (json!({"values": {"a": {"type": "text", "maxLen": 1025}}}), "values.a.maxLen"),
         (json!({"streams": {"a": {"type": "bool", "hz": 61}}}), "streams.a.hz"),
+        (json!({"streams": {"a": {"type": "bins", "min": 0, "max": 1}}}), "streams.a.len"),
+        (json!({"streams": {"a": {"type": "bins", "len": 1025, "min": 0, "max": 1}}}), "streams.a.len"),
+        (json!({"streams": {"a": {"type": "bins", "len": 8, "min": 1, "max": 1}}}), "streams.a"),
+        (json!({"streams": {"a": {"type": "bins", "len": 8, "min": 1}}}), "streams.a"),
+        (json!({"values": {"a": {"type": "bins", "len": 8, "min": 0, "max": 1}}}), "values.a.type"),
         (json!({"values": many}), "values"),
         (json!({"version": "1.0"}), "version"),
         (json!({"kind": "demo"}), "kind"),
@@ -166,6 +173,6 @@ fn a_plugin_sends_only_numbers_and_anchors() {
     assert_eq!(with(Type::number(0.0, 1.0)), Ok(()));
     for ty in [Type::Bool, Type::int(0, 3), Type::list(Type::number(0.0, 1.0), 4)] {
         let why = with(ty).unwrap_err();
-        assert_eq!(why, ["streams.meter: a plugin can send only numbers and anchors. Use Type::number(..) or Stream::anchor(..)."]);
+        assert_eq!(why, ["streams.meter: a plugin can send only numbers, anchors and bins. Use Type::number(..), Stream::anchor(..) or Stream::bins(..)."]);
     }
 }
