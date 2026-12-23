@@ -206,6 +206,19 @@ fn passed_stopped_or_jumped_is_at_once() {
     r.block();
     assert_eq!(r.heard, [(now, 1.0)], "jumped back");
 
+    // Sent just before the jump, seen just after it: at once too, not when the song gets there again.
+    r.heard.clear();
+    r.grip("a", true, None);
+    r.block();
+    r.song.beat = 64.0;
+    r.block();
+    r.heard.clear();
+    r.grip("a", false, Some(64.25));
+    r.song.beat = 1.0;
+    let now = r.at;
+    r.block();
+    assert_eq!(r.heard, [(now, 100.0)], "jumped back before it was seen");
+
     r.heard.clear();
     r.hit(4.0);
     r.grip("a", true, Some(5.0));

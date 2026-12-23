@@ -5,7 +5,7 @@ use crate::guard::panic_text;
 use crate::ring::{ring, Receiver, Sender};
 use crate::text::wstr;
 use crate::track::Track;
-use crate::transport::Transport;
+use crate::transport::{Change, Transport};
 use padlane_model::*;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -429,7 +429,9 @@ impl Block {
         while self.waiting.len() < MAX_TIMED {
             let Some(what) = store.take_timed() else { break };
             let beat = t.place(what.beat);
-            self.waiting.push(Waiting { what, beat, sample: t.sample_of(beat) });
+            // Sent just before a jump back: now too. After a start it was sent for what plays now, so it waits.
+            let back = t.change == Change::Seek && t.started_over();
+            self.waiting.push(Waiting { what, beat, sample: if back { Some(0) } else { t.sample_of(beat) } });
         }
         // Nobody plays while Live exports. What was let go of is void too.
         self.waiting.retain(|w| {
