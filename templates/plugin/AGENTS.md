@@ -52,6 +52,10 @@ Live asks to save after every playback.
 ## Padlane
 
 - The plugin connects to Padlane by itself and waits until somebody approves it in Padlane Host.
+- Padlane can send a value, a press or a hold ahead, for a position of the song. You write nothing for that:
+  `ctx.presses`, `ctx.edges` and `ctx.at` show it on the exact sample, across tempo changes and loops, as with Live's
+  automation. The value changes only then. `get()` shows the new one from the start of that block, so use `ctx.at`
+  where the sample counts. Text, lists, colours and commands can't be sent ahead.
 - A command that may take longer than about 50 ms answers at once, works in a thread of the plugin's own and reports
   with an event. Switching the plugin off waits for a running command.
 - Work in a `Worker` that can take longer than about 50 ms asks `clip.cancelled()` between chunks and returns early.

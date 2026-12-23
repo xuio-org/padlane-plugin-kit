@@ -423,3 +423,49 @@ fn forgotten_presses_are_not_played_but_live_goes_on_holding() {
     s.trigger(roll);
     assert_eq!(s.take_triggers(roll), 1);
 }
+
+#[test]
+fn nothing_stays_held_however_the_threads_meet() {
+    use std::sync::atomic::AtomicBool;
+    let manifest = Manifest::new("org.example.race", "Race", "0.1.0", Class::Effect);
+    let s = Store::new(manifest.hold("grip", Press::new())).unwrap();
+    let (grip, over) = (s.id("grip").unwrap(), AtomicBool::new(false));
+    // The other thread may be between pressing and counting it.
+    let is_off = || (0..1_000_000).any(|_| !s.is_on(grip));
+    std::thread::scope(|scope| {
+        // The audio thread: does everything as soon as it sees it.
+        scope.spawn(|| {
+            while !over.load(SeqCst) {
+                while let Some(t) = s.take_timed() {
+                    s.act(&t);
+                }
+            }
+        });
+        for i in 0..40_000 {
+            let by = ["a", "b", "c"][i % 3];
+            // Full is an answer too.
+            let _ = s.hold_at(grip, by, i % 7 != 0, 1.0);
+            if i % 5 == 0 {
+                s.hold(grip, by, i % 2 == 0).unwrap();
+            }
+            if i % 1000 == 999 {
+                s.release_all_remote();
+                assert!(is_off(), "round {i}: everybody let go, and what waited is void");
+            } else if i % 1000 == 500 {
+                for by in ["a", "b", "c"] {
+                    s.hold(grip, by, false).unwrap();
+                }
+                assert!(is_off(), "round {i}: each one let go");
+            }
+        }
+        over.store(true, SeqCst);
+    });
+    while let Some(t) = s.take_timed() {
+        s.forget(&t);
+    }
+    // Every place is free again.
+    for _ in 0..MAX_TIMED {
+        s.hold_at(grip, "d", true, 1.0).unwrap();
+    }
+    assert!(s.hold_at(grip, "d", true, 1.0).is_err());
+}

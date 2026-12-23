@@ -555,10 +555,10 @@ impl Test<'_> {
         let mut host = FakeHost::at(path).map_err(|e| err(format!("The test socket can't be opened: {e}.")))?;
         let (_library, mut plugin) = self.load()?;
         plugin.activate(&setup(48000.0, 512))?;
-        let Some((who, targets)) = beats::connect(&mut host)? else { return Ok(()) };
+        let Some(targets) = beats::meet(&mut host)? else { return Ok(()) };
         for size in beats::SIZES {
             say("at", &format!("blocks of {size}"));
-            beats::check(&mut plugin, &mut host, &who, &targets, size)?;
+            beats::check(&mut plugin, &mut host, &targets, size)?;
         }
         Ok(())
     }

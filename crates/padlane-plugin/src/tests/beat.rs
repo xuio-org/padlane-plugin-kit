@@ -93,7 +93,7 @@ impl Room {
             state |= kCycleActive | kCycleValid;
             (c.cycleStartMusic, c.cycleEndMusic) = (from, to);
         }
-        (c.state, c.tempo, c.projectTimeMusic) = (state as u32, s.tempo, s.beat);
+        (c.state, c.tempo, c.projectTimeMusic) = (state, s.tempo, s.beat);
         let [left, right] = block_at(&self.shell, 0.0, self.size, Some(c));
         self.heard.extend(left.iter().enumerate().filter(|(_, v)| **v != 0.0).map(|(i, v)| (self.at + i, *v)));
         self.level.extend(right);

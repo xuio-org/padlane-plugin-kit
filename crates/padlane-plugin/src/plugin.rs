@@ -114,13 +114,14 @@ pub struct Context<'a> {
 }
 
 impl<'a> Context<'a> {
-    /// The samples at which this trigger was pressed, each press exactly once.
+    /// The samples at which this trigger was pressed, in order, each press exactly once. A press that Padlane sent for a
+    /// beat is on the sample of that beat.
     pub fn presses(&self, trigger: &Trigger) -> impl Iterator<Item = usize> + 'a {
         let id = trigger.id;
         self.edges_of(id).map(|e| e.sample)
     }
 
-    /// Every press and release of a hold. A tap that was shorter than a block shows as both at sample 0.
+    /// Every press and release of a hold, in order, also those that Padlane sent for a beat. A tap that was shorter than a block shows as both at sample 0.
     pub fn edges(&self, hold: &Hold) -> impl Iterator<Item = Edge> + 'a {
         self.edges_of(hold.id)
     }
@@ -131,7 +132,7 @@ impl<'a> Context<'a> {
         here.map(move |p| Edge { sample: p.sample - from, on: p.on })
     }
 
-    /// The exact value at a sample while automation moves it. `get()` of the handle is the newest value.
+    /// The exact value at a sample while automation moves it, or when Padlane sent it for a beat. `get()` of the handle is the newest value.
     pub fn at(&self, value: &impl Plain, sample: usize) -> f64 {
         self.block.at(self.core, value.id(), value.param(), self.from + sample)
     }

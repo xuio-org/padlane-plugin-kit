@@ -83,8 +83,8 @@ impl Targets {
     }
 }
 
-/// Connects a plugin that plays already. `None` if it knows no link or no beats; why is said.
-pub(crate) fn connect(host: &mut FakeHost) -> Result<Option<(Value, Targets)>> {
+/// Asks a plugin that is switched on what it has. `None` if it knows no link or no beats; why is said.
+pub(crate) fn meet(host: &mut FakeHost) -> Result<Option<Targets>> {
     let Some(hello) = hello(host)? else {
         say("fact", "Never connects to Padlane Host");
         return Ok(None);
@@ -93,11 +93,9 @@ pub(crate) fn connect(host: &mut FakeHost) -> Result<Option<(Value, Targets)>> {
         say("fact", "Doesn't take a beat. Padlane then sends at the beat instead of ahead of it");
         return Ok(None);
     }
-    let who = hello["instance"].clone();
-    let answer = ask(host, json!({"op": "manifest", "id": 1, "instance": who}))?;
+    let answer = ask(host, json!({"op": "manifest", "id": 1, "instance": hello["instance"]}))?;
     let manifest = Manifest::from_json(&answer["manifest"].to_string()).map_err(|e| err(format!("The manifest can't be read: {e:?}.")))?;
-    welcome(host, &who)?;
-    Ok(Some((who, Targets::of(&manifest))))
+    Ok(Some(Targets::of(&manifest)))
 }
 
 /// Which of the two ways a trigger is pressed.
@@ -108,8 +106,13 @@ enum By {
 }
 
 /// Plays the song once. Gives the sound and where the value reached Live.
-fn play(p: &mut Instance, host: &mut FakeHost, who: &Value, song: &Song, size: usize, targets: &Targets, by: By) -> Result<(Audio, Vec<u64>)> {
+fn play(p: &mut Instance, host: &mut FakeHost, song: &Song, size: usize, targets: &Targets, by: By) -> Result<(Audio, Vec<u64>)> {
+    // That may switch the plugin off and on again, and then it says hello again.
+    p.deactivate();
     p.activate(&setup(RATE, size))?;
+    let hello = hello(host)?.ok_or_else(|| err("Switched off and on again, the plugin didn't connect."))?;
+    let who = &hello["instance"];
+    welcome(host, who)?;
     let mut sound = Audio { sample_rate: RATE, channels: vec![Vec::new(); p.channels().1] };
     let mut told = Vec::new();
     for (n, (at, context)) in song.blocks.iter().enumerate() {
@@ -147,19 +150,19 @@ fn play(p: &mut Instance, host: &mut FakeHost, who: &Value, song: &Song, size: u
 }
 
 /// The whole test for one block size.
-pub(crate) fn check(p: &mut Instance, host: &mut FakeHost, who: &Value, targets: &Targets, size: usize) -> Result<()> {
+pub(crate) fn check(p: &mut Instance, host: &mut FakeHost, targets: &Targets, size: usize) -> Result<()> {
     let song = song(size);
     let wanted: Vec<u64> = song.plan.iter().map(|p| p.1).collect();
     if wanted.len() != PLAN.len() {
         return Err(err("The test itself is wrong: a line of the plan never comes."));
     }
-    let (sound, told) = play(p, host, who, &song, size, targets, By::Link)?;
+    let (sound, told) = play(p, host, &song, size, targets, By::Link)?;
     if let Some((name, ..)) = &targets.value {
         same(&format!("\"{name}\""), &wanted, &told).map_err(|e| err(format!("Blocks of {size}: {e}")))?;
         say("fact", &format!("Blocks of {size}: {} changes of \"{name}\", each on its sample", told.len()));
     }
     if let Some((name, _)) = &targets.trigger {
-        let (reference, _) = play(p, host, who, &song, size, targets, By::Live)?;
+        let (reference, _) = play(p, host, &song, size, targets, By::Live)?;
         let (hits, live) = (onsets(&sound), onsets(&reference));
         if live.is_empty() && hits.is_empty() {
             say("fact", &format!("Blocks of {size}: \"{name}\" makes no sound of its own, so only that it is accepted was tested"));

@@ -30,7 +30,7 @@ The kit is MIT OR Apache-2.0. `vendor` has changed copies of two libraries for t
 | `onsets a.wav` | finds where clicks and drum hits begin |
 | `compare <plugin>` | renders the same with blocks of 64, 128 and 512 samples: every hit must stay in its place |
 | `endurance <plugin>` | 8 instances in real time for a minute: CPU, memory, late blocks |
-| `stage <plugin>` | what a plugin must survive: 50 loads, every block size, four sample rates, NaN, random parameters, saving, Padlane Host coming and going |
+| `stage <plugin>` | what a plugin must survive: 50 loads, every block size, four sample rates, NaN, random parameters, saving, Padlane Host coming and going, requests that wait for a beat |
 | `picture <plugin> out.png` | what the window of the plugin looks like, light or dark (`--dark`), without showing it |
 | `run <plugin>` | keeps it running until Ctrl-C, to control it through the link: set `PADLANE_PLUGINS_SOCK`, or `--real-host` for the Padlane Host on this Mac |
 

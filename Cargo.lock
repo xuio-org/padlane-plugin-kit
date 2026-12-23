@@ -1271,6 +1271,7 @@ dependencies = [
  "objc",
  "padlane-link",
  "padlane-model",
+ "padlane-plugin",
  "png",
  "serde_json",
  "vst3",

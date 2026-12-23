@@ -16,6 +16,9 @@ libc.workspace = true
 objc = "0.2"
 png = "0.17"
 
+[dev-dependencies]
+padlane-plugin.workspace = true
+
 [[bin]]
 name = "plugin-test"
 path = "src/main.rs"
@@ -25,6 +28,11 @@ path = "src/main.rs"
 [[example]]
 name = "broken"
 path = "tests/broken/plugin.rs"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "click"
+path = "tests/click/plugin.rs"
 crate-type = ["cdylib"]
 
 # Windows need the main thread, which the usual test harness doesn't give.

@@ -4,6 +4,7 @@
 
 mod common;
 
+use std::path::Path;
 use std::time::Duration;
 
 use common::{broken, demo, host, with, TOOL};
@@ -116,6 +117,20 @@ fn a_host_that_comes_and_goes() {
     let how = Stage { parts: vec!["host".into()], strict: true, ..Stage::new(TOOL) };
     let demo = stage::run(demo(), &how).unwrap().remove(0);
     assert!(demo.passed() && demo.facts[0].starts_with("Connects") && demo.seconds < 8.0, "{demo:?}");
+}
+
+#[test]
+fn what_is_sent_for_a_beat() {
+    let how = Stage { parts: vec!["beats".into()], strict: true, ..Stage::new(TOOL) };
+    let run = |plugin: &Path| stage::run(plugin, &how).unwrap().remove(0);
+    let demo = run(&demo());
+    assert!(demo.passed() && demo.facts[0] == "Blocks of 64: 8 changes of \"engage\", each on its sample", "{demo:?}");
+    let click = run(&Path::new(TOOL).with_file_name("examples").join("libclick.dylib"));
+    // Two of the eight are too close for `onsets` to tell them apart.
+    let hits = [64, 128, 512].map(|size| format!("Blocks of {size}: 7 hits of \"click\", where Live's automation puts them"));
+    assert!(click.passed() && click.facts == hits, "{click:?}");
+    let never = run(broken());
+    assert!(never.passed() && never.facts[0].starts_with("Never connects"), "{never:?}");
 }
 
 #[test]
