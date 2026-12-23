@@ -31,12 +31,15 @@ impl Demo {
         std::thread::spawn(move || {
             let (roll, rolls) = (d.store.id("roll").unwrap(), d.store.id("rolls").unwrap());
             let mut waiting = Vec::new();
+            let mut before = 0.0;
             while !d.gone.load(SeqCst) {
                 // Every 5 ms is enough here. The exact sample is the business of the plugin's shell.
                 waiting.extend(std::iter::from_fn(|| d.store.take_timed()));
                 let (running, beats, _) = d.song();
+                let back = beats < before - 1.0;
+                before = beats;
                 waiting.retain(|w| {
-                    let stays = running && w.beat > beats && !d.store.is_void(w);
+                    let stays = running && !back && w.beat > beats && !d.store.is_void(w);
                     if !stays && d.store.act(w) && w.id == roll {
                         d.store.trigger(roll);
                     }
