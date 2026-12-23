@@ -1,5 +1,6 @@
 //! Handles to the things in the manifest. [`Setup`] makes them by name; they are cheap to clone and work in
 //! both halves of a plugin.
+use crate::bins::{self, Bins, Scope, ScopeLook, Spectrum, SpectrumLook};
 use crate::core::{Core, Moving};
 use crate::shared::{shared, Shared};
 use padlane_model::{Id, PluginError, StreamKind, Type, Value};
@@ -224,16 +225,28 @@ impl Setup {
         let id = id.unwrap_or_else(|| self.missing(name, "hold"));
         Hold { core: self.core.clone(), id, param: self.core.param_of(id) }
     }
-    fn stream(&self, name: &str, what: &str, anchor: bool) -> usize {
+    fn stream(&self, name: &str, what: &str, fits: impl Fn(&StreamKind) -> bool) -> usize {
         let streams = &self.core.store.manifest().streams;
-        let found = streams.iter().position(|(n, s)| n == name && matches!(s.kind, StreamKind::Anchor { .. }) == anchor);
+        let found = streams.iter().position(|(n, s)| n == name && fits(&s.kind));
         found.unwrap_or_else(|| self.missing(name, what))
     }
     pub fn level(&self, name: &str) -> Level {
-        Level { core: self.core.clone(), index: self.stream(name, "number stream", false) }
+        Level { core: self.core.clone(), index: self.stream(name, "number stream", |k| matches!(k, StreamKind::Value(_))) }
     }
     pub fn anchor(&self, name: &str) -> Anchor {
-        Anchor { core: self.core.clone(), index: self.stream(name, "anchor stream", true) }
+        Anchor { core: self.core.clone(), index: self.stream(name, "anchor stream", |k| matches!(k, StreamKind::Anchor { .. })) }
+    }
+    /// A stream of the type `bins`: to set its points yourself, or to show it in the window.
+    pub fn bins(&self, name: &str) -> Bins {
+        Bins { core: self.core.clone(), index: self.stream(name, "bins stream", |k| matches!(k, StreamKind::Bins { .. })) }
+    }
+    /// Makes a stream of the type `bins` a live spectrum of what [`Spectrum::feed`] gets. For `Plugin::new`.
+    pub fn spectrum(&self, name: &str, look: &SpectrumLook) -> Spectrum {
+        bins::spectrum(self.bins(name), self.sample_rate, self.max_block, look)
+    }
+    /// Makes a stream of the type `bins` an oscilloscope of what [`Scope::feed`] gets. For `Plugin::new`.
+    pub fn scope(&self, name: &str, look: &ScopeLook) -> Scope {
+        bins::scope(self.bins(name), self.sample_rate, self.max_block, look)
     }
     pub fn event(&self, name: &str) -> Event {
         let index = self.core.store.manifest().events.iter().position(|(n, _)| n == name);

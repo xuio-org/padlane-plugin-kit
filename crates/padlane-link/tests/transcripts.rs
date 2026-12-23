@@ -81,6 +81,9 @@ impl Endpoint for Demo {
         if name == "level" {
             return Some(Sample::Value(Value::from(0.25)));
         }
+        if name == "spectrum" || name == "scope" {
+            return Some(Sample::Bins(vec![if name == "scope" { 128 } else { 0 }; 256]));
+        }
         let (running, bpm, beats, since) = *self.transport.lock().unwrap();
         let (at_ns, per_sec) = (now_ns(), if running { bpm / 60.0 } else { 0.0 });
         let beats = beats + per_sec * at_ns.saturating_sub(since) as f64 / 1e9;
@@ -144,7 +147,7 @@ fn all_transcripts_for_plugins() {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../contract/transcripts");
     let files = std::fs::read_dir(folder).unwrap().map(|f| f.unwrap().path());
     let mine: Vec<_> = files.map(|f| (f.clone(), std::fs::read_to_string(f).unwrap())).filter(|(_, t)| is_for_plugin(t)).collect();
-    assert_eq!(mine.len(), 18);
+    assert_eq!(mine.len(), 19);
     let run = |text: &str| {
         let mut host = FakeHost::new().unwrap();
         let mut room = Room { link: Link::new(host.path()), here: HashMap::new() };

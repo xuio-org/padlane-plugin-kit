@@ -3,6 +3,7 @@
 use crate::link::{Endpoint, Info, Level, Seat, Status};
 use crate::outbox::{Kind, Outbox};
 use crate::{Anchor, Sample, PROTO};
+use base64::{engine::general_purpose::STANDARD, Engine};
 use padlane_model::{Code, Command, CommandClass, Cursor, Delta, Fit, Gesture, Id, PluginError, State, StreamKind, Value};
 use serde_json::{json, Map, Value as Json};
 use std::collections::{BTreeMap, VecDeque};
@@ -516,6 +517,7 @@ impl Core {
                         let v = match &new {
                             Sample::Value(v) => v.to_json(),
                             Sample::Anchor(a) => a.to_json(),
+                            Sample::Bins(b) => Json::from(STANDARD.encode(b)),
                         };
                         let msg = json!({"ev": "stream", "instance": i.seat.id, "name": name, "v": v});
                         self.out.push(Kind::Stream(who, name.clone()), &msg);
@@ -692,7 +694,9 @@ fn fit(endpoint: &Arc<dyn Endpoint>, name: &str, sample: Sample) -> Result<Sampl
         (Some(StreamKind::Value(ty)), Sample::Value(v)) => Ok(Sample::Value(ty.take(&v, Fit::Nearest, name)?)),
         (Some(StreamKind::Anchor { .. }), Sample::Anchor(a)) if Anchor::is_finite(&a) => Ok(Sample::Anchor(a)),
         (Some(StreamKind::Anchor { .. }), Sample::Anchor(_)) => Err(bad("a number is infinite or not a number.")),
-        _ => Err(bad("a value came for an anchor, or the other way round.")),
+        (Some(StreamKind::Bins { len, .. }), Sample::Bins(b)) if b.len() == *len => Ok(Sample::Bins(b)),
+        (Some(StreamKind::Bins { len, .. }), Sample::Bins(b)) => Err(bad(&format!("it has {len} points, but {} came.", b.len()))),
+        _ => Err(bad("what came isn't of the kind that the manifest says.")),
     }
 }
 

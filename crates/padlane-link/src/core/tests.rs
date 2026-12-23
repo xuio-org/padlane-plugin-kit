@@ -33,6 +33,10 @@ impl Endpoint for Demo {
         if name == "level" {
             return Some(Sample::Value(Value::from(*self.level.lock().unwrap())));
         }
+        if name == "scope" {
+            // The level says how many points come; the manifest wants 256.
+            return Some(Sample::Bins(vec![128; *self.level.lock().unwrap() as usize]));
+        }
         let (at_ns, per_sec) = (self.now.load(SeqCst), *self.per_sec.lock().unwrap());
         let pos = at_ns as f64 / SEC as f64 * per_sec;
         let fields = Value::object([("slot", 0i64), ("pass", 0i64)]);
@@ -349,6 +353,21 @@ fn a_stream_says_only_what_is_new() {
     *t.demo.per_sec.lock().unwrap() = f64::NAN;
     let lines = t.run(SEC);
     assert_eq!((lines.len(), &lines[0].1["ev"], &lines[0].1["level"]), (1, &json!("log"), &json!("error")));
+}
+
+#[test]
+fn bins_have_the_length_of_the_manifest() {
+    let mut t = Test::active();
+    *t.demo.level.lock().unwrap() = 256.0;
+    t.ask(json!({"op": "stream", "id": 1, "name": "scope", "hz": 30}));
+    let lines = t.run(SEC);
+    assert_eq!(lines.len(), 1);
+    let sent = lines[0].1["v"].as_str().unwrap();
+    assert_eq!((sent.len(), &sent[..4], &sent[340..]), (344, "gICA", "gA=="));
+    *t.demo.level.lock().unwrap() = 255.0;
+    let lines = t.run(SEC);
+    assert_eq!((lines.len(), &lines[0].1["ev"], &lines[0].1["level"]), (1, &json!("log"), &json!("error")));
+    assert_eq!(lines[0].1["msg"], "The stream scope is wrong: it has 256 points, but 255 came.");
 }
 
 #[test]

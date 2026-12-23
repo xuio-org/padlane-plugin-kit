@@ -17,6 +17,7 @@
 //! [`button`] or [`hold`]. Everything else is plain [`egui`]: paint what you like, and give the values that it changes
 //! to [`change`]. The handles read them (`depth.get()`). Don't use `set` of a handle here: that is a change by the
 //! plugin itself, so `Control::changed` isn't called, and a drag would be many steps to undo.
+use crate::bins::Bins;
 use crate::core::Core;
 use crate::handles::{Choice, Hold, Number, Plain, Switch, Trigger};
 use padlane_model::{Gesture, Id, Type, Value};
@@ -139,6 +140,18 @@ pub fn hold(ui: &mut egui::Ui, hold: &Hold, text: &str) -> egui::Response {
             let _ = hold.core.store.hold(hold.id, &hands.name, true); // fails only for what isn't a hold
         }
     }
+    response
+}
+
+/// A stream of the type `bins` as a line across the whole width: a spectrum or an oscilloscope.
+pub fn bins(ui: &mut egui::Ui, bins: &Bins, height: f32) -> egui::Response {
+    let (area, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), egui::Sense::hover());
+    ui.painter().rect_filled(area, 3.0, ui.visuals().extreme_bg_color);
+    let points = bins.latest().unwrap_or_default();
+    let step = area.width() / points.len().max(2).saturating_sub(1) as f32;
+    let place = |(i, v): (usize, &u8)| egui::pos2(area.left() + i as f32 * step, area.bottom() - *v as f32 / 255.0 * height);
+    let line = points.iter().enumerate().map(place).collect();
+    ui.painter().add(egui::Shape::line(line, egui::Stroke::new(1.5, ui.visuals().selection.bg_fill)));
     response
 }
 

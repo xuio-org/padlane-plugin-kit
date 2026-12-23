@@ -6,7 +6,7 @@
 3. Each transcript as a conversation: ids unique per connection and answered once, names known to the manifest,
    nothing but hello/manifest/welcome before an active welcome, deltas only while subscribed.
 """
-import json, os, re, sys
+import base64, json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KNOWN = {"$schema", "title", "description", "$defs", "type", "required", "additionalProperties", "properties", "propertyNames",
@@ -128,6 +128,8 @@ def conversation(name, lines, man):
                         if names[k].get("type") not in ("int", "number"): bad(f"text for {k}, which is no number")
                 elif ev == "stream":
                     if (i, m["name"]) not in streams: bad("a stream nobody asked for")
+                    s = man["streams"].get(m["name"], {})
+                    if s.get("type") == "bins" and len(base64.b64decode(m["v"], validate=True)) != s["len"]: bad(f"{m['name']} hasn't {s['len']} bytes")
                 elif ev == "bye": state.pop(i, None)
                 if ev in ("delta", "event", "stream") and state.get(i) != "active": bad(f"{ev} before the instance is active")
     open_ = set(ids) - answered
@@ -145,6 +147,8 @@ def main():
         "readOnly and automate": {"values": {"a": {"type": "bool", "automate": True, "readOnly": True}}},
         "choice without options": {"values": {"a": {"type": "choice"}}}, "command without class": {"commands": {"a": {}}},
         "anchor without unit": {"streams": {"a": {"type": "anchor"}}}, "wave as an argument": {"commands": {"a": {"class": "read", "args": {"w": {"type": "wave"}}}}},
+        "bins without max": {"streams": {"a": {"type": "bins", "len": 8, "min": 0}}}, "bins too long": {"streams": {"a": {"type": "bins", "len": 1025, "min": 0, "max": 1}}},
+        "bins as a value": {"values": {"a": {"type": "bins", "len": 8, "min": 0, "max": 1}}},
         "wave with 3 channels": {"values": {"a": {"type": "wave", "columns": 8, "channels": 3}}},
     }
     for what, change in broken.items():

@@ -1,4 +1,5 @@
 //! What all parts of one instance share, without knowing the author's type: values, parameters, streams, events.
+use crate::bins::BinsCell;
 use crate::clock::{now_ns, Clock};
 use crate::guard::panic_text;
 use crate::ring::{ring, Receiver, Sender};
@@ -433,6 +434,8 @@ pub struct Core {
     pub triggers: Vec<Id>,
     pub holds: Vec<Id>,
     pub streams: Vec<StreamCell>,
+    /// In the same order as `streams`; only for those of the type `bins`.
+    pub bins: Vec<Option<BinsCell>>,
     pub offline: AtomicBool,
     /// Counts what the audio thread couldn't send.
     pub dropped_events: AtomicU64,
@@ -510,6 +513,10 @@ impl Core {
             triggers: m.triggers.iter().map(|(n, _)| id(n)).collect(),
             holds: m.holds.iter().map(|(n, _)| id(n)).collect(),
             streams: m.streams.iter().map(|_| StreamCell::new()).collect(),
+            bins: m.streams.iter().map(|(_, s)| match s.kind {
+                StreamKind::Bins { len, min, max, .. } => Some(BinsCell::new(len, min, max)),
+                _ => None,
+            }).collect(),
             offline: AtomicBool::new(false),
             dropped_events: AtomicU64::new(0),
             any_shown: AtomicBool::new(false),

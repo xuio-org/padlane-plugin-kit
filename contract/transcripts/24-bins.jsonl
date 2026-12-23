@@ -1,0 +1,19 @@
+{"dir":"#","note":"spectrum and oscilloscope: 256 bytes each as base64; in silence the spectrum is all 0 and the scope all 128; nothing new, nothing sent","sides":["plugin","host"]}
+{"dir":"!","side":"plugin","do":"spawn","as":"$uuid1","track":"Drums"}
+{"dir":"!","side":"host","do":"approved","kind":"org.example.demo"}
+{"dir":"<","msg":{"ev":"hello","proto":0,"kind":"org.example.demo","name":"Link Demo","version":"0.1.0","sha":"$sha","instance":"$uuid1","duplicate":false,"caps":["state-1","commands-1","events-1","streams-1","logs-1"],"label":null,"track":{"name":"Drums","index":0,"colour":16711680},"sampleRate":48000,"maxBlock":512,"offline":false}}
+{"dir":">","msg":{"op":"manifest","id":1,"instance":"$uuid1"},"auto":true}
+{"dir":"<","msg":{"ev":"ok","id":1,"instance":"$uuid1","manifest":"$manifest"}}
+{"dir":">","msg":{"op":"welcome","instance":"$uuid1","host":"$str","status":"active","why":null},"auto":true}
+{"dir":">","msg":{"op":"stream","id":2,"instance":"$uuid1","name":"spectrum","hz":30}}
+{"dir":"<","msg":{"ev":"ok","id":2,"instance":"$uuid1","hz":30}}
+{"dir":"<","msg":{"ev":"stream","instance":"$uuid1","name":"spectrum","v":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="}}
+{"dir":">","msg":{"op":"stream","id":3,"instance":"$uuid1","name":"scope","hz":30}}
+{"dir":"<","msg":{"ev":"ok","id":3,"instance":"$uuid1","hz":30}}
+{"dir":"<","msg":{"ev":"stream","instance":"$uuid1","name":"scope","v":"gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA=="}}
+{"dir":"!","side":"both","do":"quiet","ms":300}
+{"dir":">","msg":{"op":"unstream","id":4,"instance":"$uuid1","name":"spectrum"}}
+{"dir":"<","msg":{"ev":"ok","id":4,"instance":"$uuid1"}}
+{"dir":">","msg":{"op":"unstream","id":5,"instance":"$uuid1","name":"scope"}}
+{"dir":"<","msg":{"ev":"ok","id":5,"instance":"$uuid1"}}
+{"dir":"!","side":"both","do":"quiet","ms":200}

@@ -2,6 +2,7 @@
 use padlane_plugin::model::{Code, Manifest, PluginError, Value, Wave};
 use padlane_plugin::window::{self, egui, Window};
 use padlane_plugin::{Anchor, Audio, Context, Control, Data, Event, Level, Moving, Next, Number, Plugin, Setup, Switch, Trigger};
+use padlane_plugin::{Scope, ScopeLook, Spectrum, SpectrumLook};
 
 /// Length of the loop that the playhead shows, in beats.
 const LOOP: f64 = 4.0;
@@ -14,6 +15,8 @@ pub struct Demo {
     slot: Number,
     level: Level,
     playhead: Anchor,
+    spectrum: Spectrum,
+    scope: Scope,
 }
 
 pub struct Behind {
@@ -40,6 +43,8 @@ impl Plugin for Demo {
             slot: setup.number("slot"),
             level: setup.level("level"),
             playhead: setup.anchor("playhead"),
+            spectrum: setup.spectrum("spectrum", &SpectrumLook::default()),
+            scope: setup.scope("scope", &ScopeLook::default()),
         };
         let pattern = setup.data("pattern");
         // A new list has no entries. This one always has 16.
@@ -55,12 +60,15 @@ impl Plugin for Demo {
         let peak = audio.left.iter().chain(&*audio.right).fold(0.0f32, |peak, s| peak.max(s.abs()));
         self.level.set(peak as f64);
         self.playhead.set(&playhead(ctx, self.slot.get()));
+        self.spectrum.feed(audio.left, audio.right);
+        self.scope.feed(audio.left, audio.right);
     }
 
     fn window(setup: &Setup) -> Window {
         let (engage, depth, rate) = (setup.switch("engage"), setup.number("depth"), setup.choice("rate"));
         let (slot, roll, fill) = (setup.number("slot"), setup.trigger("roll"), setup.hold("fill"));
-        Window::new([320.0, 180.0], move |ui| {
+        let spectrum = setup.bins("spectrum");
+        Window::new([320.0, 250.0], move |ui| {
             ui.heading("Link Demo");
             window::connection(ui);
             ui.separator();
@@ -72,8 +80,9 @@ impl Plugin for Demo {
                 window::button(ui, &roll, "Roll");
                 window::hold(ui, &fill, "Fill");
             });
+            window::bins(ui, &spectrum, 60.0);
         })
-        .resizable([320.0, 180.0], [640.0, 360.0])
+        .resizable([320.0, 250.0], [640.0, 500.0])
     }
 }
 

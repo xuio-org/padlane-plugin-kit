@@ -63,7 +63,7 @@ See `demo.manifest.json`. `manifest` is 1. `kind` is a reverse-domain id (`[a-z0
 
 **Commands:** `class` (`read`, `play`, `edit`, `file`), `args` and `reply` (name → type), `doc`. An argument is optional unless it has `"required": true`. The meaning of the classes: `read` changes nothing; `play` is for performing; `edit` changes what is saved; `file` touches files.
 
-**Events:** `fields` (name → type). **Streams:** a type, or `{"type": "anchor", "unit": "beats" | "seconds" | "ratio", "fields": {…}}`, plus `hz` (the fastest useful rate, 1 to 60, default 30). The SDK sends `number` and `anchor` streams and refuses a manifest with another stream type; the Host accepts any type.
+**Events:** `fields` (name → type). **Streams:** a type, or `{"type": "anchor", "unit": "beats" | "seconds" | "ratio", "fields": {…}}`, or `{"type": "bins", "len": 256, "min": -90, "max": 0, "unit": "dB"}` (`len` 1 to 1024; `min` and `max` are required, `min` < `max`; `unit` as for a number), plus `hz` (the fastest useful rate, 1 to 60, default 30). `bins` exists only as a stream. The SDK sends `number`, `anchor` and `bins` streams and refuses a manifest with another stream type; the Host accepts any type.
 
 ## 4. Hello and welcome
 
@@ -139,6 +139,8 @@ The Host checks names, types and ranges against the manifest before it sends. Th
 - `next` = `{"atNs":…,"pos":…,"fields":{…}}` is a change that is already certain. From its `atNs` on it replaces `pos`, `atNs` and `fields`; `perSec`, `running` and `length` stay.
 - A new anchor is sent when it would differ from what the last one predicts by more than 2 ms, when `running`, `fields` or `next` change, and at least every 2 s.
 
+**Bins:** `v` is the base64 (with padding) of exactly `len` bytes, one per bin: 0 = `min`, 255 = `max`, evenly in between. A spectrum has its lowest band first, an oscilloscope (`min` -1, `max` 1) its oldest point. Another length or broken base64: the SDK doesn't send it and logs it once, the Host drops it and notes it once. Any other change than a higher `hz`, a `unit` or a `doc` is breaking.
+
 **Log:** `{"ev":"log","level":"info"|"warn"|"error","msg":…,"code":…}`, at most 20 per second.
 
 **Too much to send.** From 1 MB waiting on, streams go first, then events; deltas are merged; answers are never dropped. If 8 MB are waiting, the SDK closes the connection and starts again.
@@ -204,3 +206,4 @@ A stereo effect that passes audio through. Kind `org.example.demo`. The SDK's te
 - command `boom` (`read`): panics.
 - command `capture` (`play`): fills the wave `loop` with 8 columns, beats 4.
 - stream `level`: the peak of the last block. Stream `playhead`: an anchor in beats over a loop of 4 beats, fields `slot` and `pass`; `next` is present in the last beat of the loop.
+- streams `spectrum` (256 bands, -90 to 0 dB) and `scope` (256 points, -1 to 1): what passes through. In silence every byte of `spectrum` is 0 and every byte of `scope` is 128.

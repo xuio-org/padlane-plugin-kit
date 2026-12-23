@@ -1,5 +1,6 @@
 //! VST3 plugins in Rust: shell, parameters, state, bar clock.
 
+pub mod bins;
 pub mod clock;
 pub mod core;
 pub mod guard;
@@ -25,6 +26,7 @@ pub mod vst;
 pub mod window;
 pub mod worker;
 
+pub use crate::bins::{Bins, Scope, ScopeLook, Spectrum, SpectrumLook};
 pub use crate::core::{Moving, Next};
 pub use handles::{Anchor, Choice, Data, Event, Hold, Level, Number, Plain, Reason, Setup, Switch, Trigger};
 pub use padlane_model as model;

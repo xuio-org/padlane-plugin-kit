@@ -6,6 +6,8 @@ use serde_json::{json, Value as Json};
 pub enum Sample {
     Value(Value),
     Anchor(Anchor),
+    /// One byte per point: 0 is the `min` of the manifest, 255 its `max`.
+    Bins(Vec<u8>),
 }
 
 /// "At this time the position was here, and it moves this fast." The tablet draws the rest itself.

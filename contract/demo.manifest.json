@@ -44,6 +44,8 @@
   },
   "streams": {
     "level": { "type": "number", "min": 0, "max": 4, "hz": 30 },
-    "playhead": { "type": "anchor", "unit": "beats", "hz": 30, "fields": { "slot": { "type": "int" }, "pass": { "type": "int" } } }
+    "playhead": { "type": "anchor", "unit": "beats", "hz": 30, "fields": { "slot": { "type": "int" }, "pass": { "type": "int" } } },
+    "spectrum": { "type": "bins", "len": 256, "min": -90, "max": 0, "unit": "dB", "hz": 30 },
+    "scope": { "type": "bins", "len": 256, "min": -1, "max": 1, "hz": 30 }
   }
 }

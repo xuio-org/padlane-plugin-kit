@@ -385,6 +385,8 @@ pub enum StreamKind {
     Value(Type),
     /// Something that moves evenly; the tablet draws it itself.
     Anchor { unit: Unit, fields: Vec<(String, Field)> },
+    /// A row of `len` points between `min` and `max`, each sent as one byte: a spectrum, an oscilloscope.
+    Bins { len: usize, min: f64, max: f64, unit: Option<String> },
 }
 
 /// Fast data for display.
@@ -402,6 +404,19 @@ impl Stream {
     pub fn anchor(unit: Unit) -> Self {
         Stream { kind: StreamKind::Anchor { unit, fields: Vec::new() }, hz: 30.0 }
     }
+    /// `len` points (1 to 1024) between `min` and `max`. For a spectrum -90 to 0 with the unit "dB", for an
+    /// oscilloscope -1 to 1.
+    pub fn bins(len: usize, min: f64, max: f64) -> Self {
+        Stream { kind: StreamKind::Bins { len, min, max, unit: None }, hz: 30.0 }
+    }
+    /// The unit of the points. Only for bins; a number has its own in its [`Type`].
+    pub fn unit(mut self, text: &str) -> Self {
+        match &mut self.kind {
+            StreamKind::Bins { unit, .. } => *unit = Some(text.into()),
+            _ => panic!("only bins have a unit here"),
+        }
+        self
+    }
     pub fn hz(mut self, hz: f64) -> Self {
         self.hz = hz;
         self
@@ -410,7 +425,7 @@ impl Stream {
     pub fn field(mut self, name: &str, field: impl Into<Field>) -> Self {
         match &mut self.kind {
             StreamKind::Anchor { fields, .. } => fields.push((name.into(), field.into())),
-            StreamKind::Value(_) => panic!("only an anchor has fields"),
+            _ => panic!("only an anchor has fields"),
         }
         self
     }
@@ -550,8 +565,8 @@ impl Manifest {
         for (name, s) in &self.streams {
             if let StreamKind::Anchor { fields, .. } = &s.kind {
                 twice(&format!("streams.{name}.fields"), fields, &mut problems);
-            } else if !matches!(&s.kind, StreamKind::Value(Type::Number(_))) {
-                problems.push(format!("streams.{name}: a plugin can send only numbers and anchors. Use Type::number(..) or Stream::anchor(..)."));
+            } else if !matches!(&s.kind, StreamKind::Value(Type::Number(_)) | StreamKind::Bins { .. }) {
+                problems.push(format!("streams.{name}: a plugin can send only numbers, anchors and bins. Use Type::number(..), Stream::anchor(..) or Stream::bins(..)."));
             }
         }
         if problems.is_empty() { Ok(()) } else { Err(problems) }
@@ -593,6 +608,12 @@ impl Manifest {
             streams: entries(&j["streams"], |s| Stream {
                 kind: match UNITS.iter().find(|(n, _)| s["type"] == "anchor" && s["unit"] == *n) {
                     Some((_, unit)) => StreamKind::Anchor { unit: *unit, fields: read_fields(&s["fields"]) },
+                    None if s["type"] == "bins" => StreamKind::Bins {
+                        len: s["len"].as_f64().unwrap_or(1.0) as usize,
+                        min: s["min"].as_f64().unwrap_or(0.0),
+                        max: s["max"].as_f64().unwrap_or(1.0),
+                        unit: text(&s["unit"]),
+                    },
                     None => StreamKind::Value(Type::read(s)),
                 },
                 hz: s["hz"].as_f64().unwrap_or(30.0),
@@ -650,6 +671,13 @@ impl Manifest {
                     let unit = UNITS.iter().find(|(_, u)| u == unit).map_or("beats", |(n, _)| n);
                     o.insert("unit".into(), unit.into());
                     o.insert("fields".into(), write_fields(fields));
+                }
+                StreamKind::Bins { len, min, max, unit } => {
+                    o.insert("type".into(), "bins".into());
+                    o.insert("len".into(), (*len).into());
+                    o.insert("min".into(), json_number(*min));
+                    o.insert("max".into(), json_number(*max));
+                    put(o, "unit", unit);
                 }
             }
             o.insert("hz".into(), json_number(s.hz));

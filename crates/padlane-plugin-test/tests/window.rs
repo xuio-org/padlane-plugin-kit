@@ -54,8 +54,8 @@ fn controls(demo: &Instance) {
     window.mouse(Down, 58.0, 113.0);
     window.mouse(Up, 58.0, 113.0);
     assert_eq!(news(), []);
-    window.mouse(Down, 32.0, 88.0);
-    window.mouse(Up, 32.0, 88.0);
+    window.mouse(Down, 32.0, 199.0);
+    window.mouse(Up, 32.0, 199.0);
     assert_eq!(news(), [Edit::Begin(rate), Edit::Perform(rate, 1.0), Edit::End(rate)], "the last of four");
 
     // Closed in the middle of a drag, and of a hold.
